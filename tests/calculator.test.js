@@ -76,6 +76,9 @@ test("units combine through arithmetic", () => {
 
 test("currencies use the rates and need them only to convert", () => {
   assert.equal(result("10 usd to eur"), "€8.91")
+  assert.equal(result("USD 10 to EUR"), "€8.91", "code before the amount")
+  assert.equal(result("usd10 to eur"), "€8.91")
+  assert.equal(result("2 cup to ml"), result("2 cups to ml"), "unit words stay units")
   assert.equal(result("€30 in £"), "£25.26")
   assert.equal(result("1000 yen to usd"), "$6.32")
   assert.equal(C.evaluate("10 usd to eur", Object.assign({}, env, { rates: null })), null)
@@ -85,6 +88,7 @@ test("currencies use the rates and need them only to convert", () => {
 test("currencies beyond the ECB set convert by code or full name", () => {
   const more = Object.assign({}, env, { rates: { base: "EUR", date: "2026-10-19", rates: { USD: 2, AED: 4, DOP: 100, KWD: 0.5, VND: 30000 } } })
   assert.equal(result("100 aed to usd", more), "$50.00")
+  assert.equal(result("AED 100 to USD", more), "$50.00", "code before the amount")
   assert.equal(result("10 usd in aed", more), "20.00 AED")
   assert.equal(result("10 usd to dominican pesos", more), "500.00 DOP")
   assert.equal(result("1 eur to kwd", more), "0.500 KWD", "three decimals")

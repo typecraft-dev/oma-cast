@@ -129,7 +129,7 @@ has its own engine, so there's nothing to install.
 | Arithmetic and functions | `2^10`, `sqrt(2) * 10`, `sin(30°)` |
 | Percentages | `$30 + 20%`, `20% off 50`, `50 as a % of 200` |
 | ~250 units, including mixed units | `5 ft to cm`, `5 ft 3 in to cm`, `60 mph * 2 h`, `16px to rem` |
-| ~160 currencies | `100 usd in eur`, `100 aed to inr` |
+| ~160 currencies | `100 usd in eur`, `100 aed to inr`, `AED 100 to INR` |
 | Dates | `3 days from now`, `days until christmas` |
 | Time zones | `time in tokyo`, `3pm london to nyc` |
 | Number bases | `255 to hex` |

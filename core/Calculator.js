@@ -551,6 +551,18 @@ function zoneList() {
 
 function CalcError(message) { this.message = message }
 
+// Three letters that name a currency when written before a number. Uppercase
+// always counts; lowercase only when the word means nothing else ("cup 2").
+function prefixCurrency(word) {
+  var code = word.toUpperCase()
+  if (!UNITS[code] || !UNITS[code].currency) return false
+  if (word === code) return true
+  var lower = word.toLowerCase()
+  if (UNITS[word] || UNITS[lower] || NUMBER_ONLY_UNITS[lower] || FUNCTIONS[lower] || CONSTANTS[lower]) return false
+  if (UNIT_NAMES[lower] && !UNIT_NAMES[lower].currency) return false
+  return ["mod", "per", "and", "off", "all", "for", "the", "not"].indexOf(lower) < 0
+}
+
 function lex(input) {
   var s = input
   var tokens = []
@@ -604,6 +616,10 @@ function lex(input) {
     if (ch === "−" || ch === "–") { tokens.push({ t: "op", v: "-" }); i++; continue }
     if (ch === "²" || ch === "³") { tokens.push({ t: "op", v: ch }); i++; continue }
     if (ch === "√") { tokens.push({ t: "id", v: "sqrt" }); i++; continue }
+    // A currency code before the amount reads like a symbol: "AED 200", "usd5k".
+    if ((m = /^([A-Za-z]{3})(?=\s*\.?\d)/.exec(rest)) && (i === 0 || !/[A-Za-z0-9_]/.test(s.charAt(i - 1))) && prefixCurrency(m[1])) {
+      tokens.push({ t: "cur", v: m[1].toUpperCase() }); i += 3; continue
+    }
     if ((m = /^[A-Za-zµμπτφΩÀ-ÖØ-öø-ÿ_][A-Za-z0-9µμÀ-ÖØ-öø-ÿ_]*(?:'s)?/.exec(rest))) { tokens.push({ t: "id", v: m[0] }); i += m[0].length; continue }
     throw new CalcError("unexpected " + ch)
   }
