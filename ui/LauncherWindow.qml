@@ -167,7 +167,14 @@ PanelWindow {
     : "Search for apps and commands…"
 
   readonly property int cardWidth: Math.min(px(750), width - Style.gapsOut * 2)
-  readonly property int fullHeight: Math.min(px(475), height - Style.gapsOut * 2)
+  // On a narrow screen (a phone or a small portrait display) the card sits at
+  // the top, just under the bar, leaving the lower half free for an
+  // on-screen keyboard, instead of a quarter of the way down.
+  readonly property bool narrow: width < px(500)
+  readonly property int narrowTop: Style.bar.sizeHorizontal + Style.gapsOut
+  readonly property int fullHeight: window.narrow
+    ? Math.min(px(475), height - window.narrowTop - Style.gapsOut)
+    : Math.min(px(475), height - Style.gapsOut * 2)
   readonly property int headerHeight: px(66)
   readonly property int footerHeight: px(42)
 
@@ -894,7 +901,8 @@ PanelWindow {
     height: window.compact ? window.headerHeight + card.borderTop + card.borderBottom : window.fullHeight
     radius: Style.cornerRadius
     anchors.horizontalCenter: parent.horizontalCenter
-    y: Math.max(Style.gapsOut, Math.min(Math.round(window.height / 4), window.height - window.fullHeight - Style.gapsOut))
+    y: window.narrow ? window.narrowTop
+      : Math.max(Style.gapsOut, Math.min(Math.round(window.height / 4), window.height - window.fullHeight - Style.gapsOut))
     color: window.cardBackground
     borderSpec: window.borderSpec
     clip: true
