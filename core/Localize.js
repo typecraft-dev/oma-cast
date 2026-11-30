@@ -177,6 +177,36 @@ function calcDayShift(text, t, tn) {
   })
 }
 
+// "2,469,135.782" -> "2.469.135,782" when the catalog's separators differ
+// from the English ones core/Calculator.js prints. Exponents, hex and clock
+// times have no grouped or decimal digits, so they pass through.
+function localizeNumbers(text, t) {
+  var s = String(text === undefined || text === null ? "" : text)
+  var dec = t("number.decimal", ".")
+  var grp = t("number.group", ",")
+  if (dec === "." && grp === ",") return s
+  return s.replace(/\d+(?:,\d{3})*(?:\.\d+)?/g, function(n) {
+    return n.replace(/[.,]/g, function(ch) { return ch === "." ? dec : grp })
+  })
+}
+
+// "1.5 hours" -> "1.5 horas": the long unit names Calculator.js spells out.
+function localizeUnitWord(text, t) {
+  var s = String(text === undefined || text === null ? "" : text)
+  var m = s.match(/^(.*\d) ([a-z]+(?: [a-z]+)*)$/)
+  if (!m) return s
+  var key = "unit." + m[2].replace(/(^|\s)([a-z])/g, function(_, a, b) { return a + b.toUpperCase() })
+  var mapped = t(key, "")
+  return mapped ? m[1] + " " + mapped.toLowerCase() : s
+}
+
+var NUMERIC_CALC_KINDS = { math: true, conversion: true, currency: true, percentage: true }
+
+function calcResult(text, calcKind, t) {
+  if (!NUMERIC_CALC_KINDS[calcKind]) return text
+  return localizeNumbers(localizeUnitWord(text, t), t)
+}
+
 function candidate(c, t, tn, lang) {
   if (!c) return c
   var out = Object.assign({}, c)
@@ -207,12 +237,18 @@ function candidate(c, t, tn, lang) {
     var filesMatch = String(out.title || "").match(/^(\d+) Files$/)
     if (filesMatch) out.title = format(tn("clipboard.filesCount", Number(filesMatch[1]), "%1 Files"), [filesMatch[1]])
   }
+  if (out.kind === "calculator-history") {
+    out.title = out.calcKind === "date" ? calcDate(out.title, t) : calcResult(out.title, out.calcKind, t)
+  }
   if (out.kind === "calculator") {
     if (out.calcKind === "date") {
       out.title = calcDate(out.title, t)
       out.calcResult = out.title
     } else if (out.calcKind === "time") {
       out.title = calcDayShift(out.title, t, tn)
+      out.calcResult = out.title
+    } else if (NUMERIC_CALC_KINDS[out.calcKind]) {
+      out.title = calcResult(out.title, out.calcKind, t)
       out.calcResult = out.title
     }
     out.calcInputCaption = calcCaption(out.calcInputCaption, t, tn, lang)
@@ -278,6 +314,10 @@ function infoRows(rows, t, tn) {
       value = relativeTime(value, t, tn)
     } else if (row.label === "Arguments") {
       value = String(value || "").split(" (optional)").join(t("placeholder.optionalSuffix", " (optional)"))
+    } else if (row.label === "Answer") {
+      value = localizeNumbers(localizeUnitWord(value, t), t)
+    } else if (row.label === "Image size" || row.label === "Characters" || row.label === "Size") {
+      value = localizeNumbers(value, t)
     } else if (row.label === "Status" && value === "Current theme") {
       value = t("infoValue.Current theme", value)
     }
@@ -335,6 +375,9 @@ if (typeof module !== "undefined") {
     calcCaption: calcCaption,
     calcDate: calcDate,
     numberWordsPt: numberWordsPt,
+    localizeNumbers: localizeNumbers,
+    localizeUnitWord: localizeUnitWord,
+    calcResult: calcResult,
     candidate: candidate,
     sectionTitle: sectionTitle,
     section: section,

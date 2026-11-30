@@ -150,7 +150,7 @@ test("Localize translates calculator number words, dates, day shifts and optiona
     title: "Friday, 20 November 2026 at 14:30", calcResult: "Friday, 20 November 2026 at 14:30",
     calcInputCaption: "Date", calcResultCaption: "In 3 days"
   }, t, tn, "pt-BR")
-  assert.equal(date.title, "Sexta-feira, 20 de Novembro de 2026 às 14:30")
+  assert.equal(date.title, "Sexta-feira, 20 de novembro de 2026 às 14:30")
   assert.equal(date.calcResultCaption, "Em 3 dias")
 
   const tz = Localize.candidate({
@@ -160,7 +160,7 @@ test("Localize translates calculator number words, dates, day shifts and optiona
   }, t, tn, "pt-BR")
   assert.equal(tz.title, "10:56 (+1 dia)")
   assert.equal(tz.calcInputCaption, "Hora atual")
-  assert.equal(tz.calcResultCaption, "Quarta-feira, 18 de Novembro · Tokyo (UTC+9)")
+  assert.equal(tz.calcResultCaption, "Quarta-feira, 18 de novembro · Tokyo (UTC+9)")
 
   const about = Localize.infoRows([{ label: "Arguments", value: "query (optional)" }], t, tn)
   assert.deepEqual(about, [{ label: "Argumentos", value: "query (opcional)" }])
@@ -178,4 +178,26 @@ test("Localize translates calculator number words, dates, day shifts and optiona
   }, t, tn, "pt-BR")
   assert.equal(currency.calcInputCaption, "Dólar Americano (USD)")
   assert.equal(currency.calcResultCaption, "Real Brasileiro (BRL)")
+})
+
+test("Localize formats calculator numbers and long unit names for pt-BR", () => {
+  const { t, tn } = makeTranslator(ptBR)
+  const calc = (title, calcKind) => Localize.candidate({ id: "__calc__", kind: "calculator", title, calcResult: title, calcKind, calcInput: "x" }, t, tn, "pt-BR").title
+  assert.equal(calc("2,469,135.782", "math"), "2.469.135,782")
+  assert.equal(calc("152.4 cm", "conversion"), "152,4 cm")
+  assert.equal(calc("€912.66", "currency"), "€912,66")
+  assert.equal(calc("1.5 hours", "conversion"), "1,5 horas")
+  assert.equal(calc("1 hour", "math"), "1 hora")
+  assert.equal(calc("5 work days", "conversion"), "5 dias úteis")
+  assert.equal(calc("3e20", "math"), "3e20")
+  assert.equal(calc("0xFF", "base"), "0xFF")
+  const hist = Localize.candidate({ id: "calculator-history:1", kind: "calculator-history", title: "86,400 seconds", calcKind: "conversion" }, t, tn, "pt-BR")
+  assert.equal(hist.title, "86.400 segundos")
+  const info = Localize.infoRows([{ label: "Answer", value: "11.0231 lb" }, { label: "Image size", value: "13.8 KB" }], t, tn)
+  assert.deepEqual(info.map((r) => r.value), ["11,0231 lb", "13,8 KB"])
+  assert.equal(Localize.calcDate("Thursday, 3 December 2026 at 19:51", t), "Quinta-feira, 3 de dezembro de 2026 às 19:51")
+
+  const enT = makeTranslator(en)
+  assert.equal(Localize.candidate({ id: "__calc__", kind: "calculator", title: "2,469,135.782", calcKind: "math" }, enT.t, enT.tn, "en").title, "2,469,135.782")
+  assert.equal(Localize.candidate({ id: "__calc__", kind: "calculator", title: "1.5 hours", calcKind: "conversion" }, enT.t, enT.tn, "en").title, "1.5 hours")
 })

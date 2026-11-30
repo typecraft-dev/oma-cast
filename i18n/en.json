@@ -578,5 +578,20 @@
   "unit.Yard": "Yard",
   "unit.Yards": "Yards",
   "unit.Year": "Year",
-  "unit.Years": "Years"
+  "unit.Years": "Years",
+
+  "number.decimal": ".",
+  "number.group": ",",
+  "unit.Work Day": "Work Day",
+  "unit.Work Days": "Work Days",
+  "unit.Work Week": "Work Week",
+  "unit.Work Weeks": "Work Weeks",
+  "unit.Ton": "Ton",
+  "unit.Tons": "Tons",
+  "unit.Pint": "Pint",
+  "unit.Pints": "Pints",
+  "unit.Decade": "Decade",
+  "unit.Decades": "Decades",
+  "unit.Century": "Century",
+  "unit.Centuries": "Centuries"
 }

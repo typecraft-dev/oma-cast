@@ -266,6 +266,7 @@ function historyCandidate(entry, nowMs) {
   return {
     id: "calculator-history:" + entry.id, type: "command", kind: "calculator-history",
     title: entry.result, subtitle: entry.query, typeLabel: relativeTime(entry.createdAt, nowMs),
+    calcKind: entry.kind || "",
     glyph: "\uf1ec", historyId: entry.id, rootSearch: { when: "always" }   // nf-fa-calculator
   }
 }
