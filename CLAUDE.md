@@ -90,7 +90,7 @@ omacast toggle | show | hide
 omacast run <commandId>             # Phase 1+
 omacast call <method> [json]        # any backend method, e.g. omacast call system.info
 omacast doctor
-omacast setup hyprland [--yes]      # asks, then writes ~/.config/hypr/omacast.lua (Alt+Space) and requires it from hyprland.lua
+omacast setup hyprland [--yes]      # asks, then writes ~/.config/hypr/omacast.lua (Super+Space + Omarchy menus) and requires it from hyprland.lua
 
 qs log -n -p "$OMARCHY_PATH/shell" -t 50    # shell log; our lines start with [omacast]
 ```
@@ -101,8 +101,8 @@ qs log -n -p "$OMARCHY_PATH/shell" -t 50    # shell log; our lines start with [o
 
 Check each of these on the machine instead of assuming it; Omarchy changes often.
 
-- **Hyprland config is Lua** (Hyprland 0.56). `~/.config/hypr/hyprland.lua` `require`s `default.hypr.omarchy` and the user's `hypr.bindings` etc. Bindings use `o.bind("ALT + SPACE", "desc", dispatcher)`. `omacast setup hyprland` writes only `~/.config/hypr/omacast.lua` and appends one `require("hypr.omacast")`. Never edit Omarchy's files.
-- **Hotkey.** Super+Space is the Omarchy menu and Super+Alt+Space is the dock's app grid. omacast defaults to **Alt+Space** through `hl.dsp.global("omacast:toggle")`, so the plugin's GlobalShortcut fires with no process spawn. Users can change their binding in `omacast.lua`; never force a Super+Space swap.
+- **Hyprland config is Lua** (Hyprland 0.56). `~/.config/hypr/hyprland.lua` `require`s `default.hypr.omarchy` and the user's `hypr.bindings` etc. Bindings use `o.rebind("SUPER + SPACE", "desc", dispatcher)` to replace defaults. `omacast setup hyprland` writes only `~/.config/hypr/omacast.lua` and appends one `require("hypr.omacast")`. Never edit Omarchy's files.
+- **Hotkey.** Super+Space is oma-cast's unified launcher. Setup also routes Omarchy's default app-grid and menu keybindings to oma-cast; its emoji and theme shortcuts open the dedicated oma-cast views. The launcher exposes the full searchable Omarchy menu, and Ctrl+↵ can still open an item in Omarchy's native menu. All hotkeys dispatch through `hl.dsp.global(...)`, so no process spawns per keypress. Setup asks before replacing binds and preserves custom `omacast.lua` files.
 - **IPC.** `omarchy-shell <target> <fn> args…` answers over the shell's socket (needs `socat`), falling back to `qs ipc`. Our target is `omacast`. `IpcHandler` (Quickshell.Io; 4.0.x dropped `ShellIpc`) functions must have typed params and return a string.
 - **Theme.** Bind colours to `Commons.Color.menu.*` and sizes to `Style.*`. They follow `omarchy theme set` live; no theme parsing.
 - **App launching.** Use `shell.appLibrary.launch(id, name)`. It goes through `uwsm-app -- gtk-launch`, sends terminal apps to `omarchy-launch-tui`, and shows Omarchy's launch OSD. The shell only provides `appLibrary` to `menu`-kind plugins.
