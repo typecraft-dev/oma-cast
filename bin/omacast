@@ -42,7 +42,7 @@ Setup
   install                Enable the plugin and link this CLI into ~/.local/bin
                          (a development checkout is also linked into omarchy-shell)
   uninstall              Disable and remove the plugin, offering to remove the hotkey
-  setup hyprland [--yes] Bind Alt+Space to the launcher in ~/.config/hypr/omacast.lua
+  setup hyprland [--yes] Bind Super+Space and Omarchy menu shortcuts to oma-cast
   build-search           Build the optional flea-search helper (needs Rust/cargo)
   doctor                 Check that the pieces are in place
 
@@ -219,24 +219,23 @@ cmd_setup_hyprland() {
   local main="$hypr_dir/hyprland.lua" file="$hypr_dir/omacast.lua" legacy="$hypr_dir/$LEGACY_NAME.lua"
   [[ -f $main ]] || die "no $main; this setup targets Lua-configured Hyprland (hyprctl version: $(hyprctl version 2>/dev/null | head -1))"
 
-  local conflicts
-  conflicts=$(grep -rnE '"ALT \+ SPACE"|ALT, ?SPACE' "$hypr_dir" "${OMARCHY_PATH:-/usr/share/omarchy}/default/hypr" 2>/dev/null |
-    grep -vF -e "$file:" -e "$legacy:" | grep -vE '^\S+:[0-9]+:\s*(--|#)')
-  if [[ -n $conflicts ]]; then
-    echo "Alt+Space is already bound:" >&2
-    echo "$conflicts" >&2
-    die "unbind it first, or write $file yourself with another key"
-  fi
-
   local legacy_require=0 needs_require=1 plan=()
   grep -qE '^\s*require\("hypr\.oma-cast"\)' "$main" && legacy_require=1
   grep -qE '^\s*require\("hypr\.omacast"\)' "$main" && needs_require=0
   if [[ -f $file ]]; then
-    plan+=("keep your existing $file")
+    if grep -Eq '^o\.bind\("ALT \+ SPACE", "omacast launcher", hl\.dsp\.global\("omacast:toggle"\)(, [{] submap_universal = true [}])?\)$' "$file"; then
+      plan+=("change the generated launcher binding from Alt+Space to Super+Space")
+      plan+=("route Omarchy menu and app-grid shortcuts through oma-cast")
+    else
+      plan+=("keep your existing $file")
+    fi
   elif [[ -f $legacy ]]; then
-    plan+=("move $legacy to $file, renaming oma-cast:toggle to omacast:toggle")
+    plan+=("move $legacy to $file and migrate its generated launcher/menu bindings")
   else
-    plan+=("write $file, binding Alt+Space to omacast:toggle")
+    plan+=("write $file, binding Super+Space and Omarchy menu shortcuts to oma-cast")
+  fi
+  if [[ ! -f $file || -f $legacy ]] || grep -Eq '^o\.bind\("ALT \+ SPACE", "omacast launcher"' "$file"; then
+    plan+=("replace any existing binds on those menu/app chords, including custom binds on the same keys")
   fi
   if (( legacy_require )); then
     plan+=("replace require(\"hypr.oma-cast\") with require(\"hypr.omacast\") in $main")
@@ -254,12 +253,30 @@ cmd_setup_hyprland() {
     cp -p -- "$legacy" "$file" &&
       sed -i 's/oma-cast/omacast/g; s/rerunning setup overwrites it/rerunning setup keeps it/' "$file" &&
       rm -- "$legacy" && echo "moved $legacy to $file"
-  elif [[ ! -f $file ]]; then
+  fi
+
+  if [[ ! -f $file ]]; then
     cat >"$file" <<'LUA'
 -- Written by `omacast setup hyprland`. Safe to edit; rerunning setup keeps it.
--- Alt+Space reaches the plugin's global shortcut directly, so no process
--- starts per keypress. Omarchy's own menu stays on Super+Space.
-o.bind("ALT + SPACE", "omacast launcher", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+-- Super+Space opens the unified launcher. Omarchy's menu actions and app grid
+-- are also routed here, so apps and every Omarchy menu can be searched together.
+o.rebind("SUPER + SPACE", "omacast launcher", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+-- Keep the dedicated Omarchy menu keys useful through oma-cast's unified search.
+o.rebind("SUPER + ALT + SPACE", "oma-cast apps and menus", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + C", "oma-cast capture menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + O", "oma-cast toggle menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + H", "oma-cast hardware menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + SHIFT + code:201", "oma-cast Omarchy menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + ESCAPE", "oma-cast system menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + K", "oma-cast keybindings menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + SPACE", "oma-cast background menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + W", "oma-cast background menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + S", "oma-cast share menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + R", "oma-cast reminder menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+-- Keep Omarchy's dedicated emoji and theme shortcuts, using oma-cast views.
+o.rebind("SUPER + CTRL + E", "oma-cast emoji picker", hl.dsp.global("omacast:emoji"), { submap_universal = true })
+o.rebind("SUPER + SHIFT + CTRL + SPACE", "oma-cast theme menu", hl.dsp.global("omacast:theme"), { submap_universal = true })
+o.rebind("SUPER + CTRL + T", "oma-cast theme menu", hl.dsp.global("omacast:theme"), { submap_universal = true })
 -- While the launcher is open, the plugin puts Hyprland in this submap so Super+J/K
 -- (and every other Super key Hyprland would grab) reach omacast as arrow keys.
 -- omacast's own hotkeys are submap_universal so they still work there.
@@ -273,6 +290,32 @@ LUA
     echo "wrote $file"
   fi
 
+  # Migrate only the exact launcher binding generated by earlier oma-cast
+  # setups; a hand-edited binding remains the user's choice. The setup prompt
+  # above explicitly lists this migration and the menu shortcut overrides.
+  if grep -Eq '^o\.bind\("ALT \+ SPACE", "omacast launcher", hl\.dsp\.global\("omacast:toggle"\)(, [{] submap_universal = true [}])?\)$' "$file"; then
+    sed -i -E 's/^o\.bind\("ALT \+ SPACE", "omacast launcher", hl\.dsp\.global\("omacast:toggle"\)(, [{] submap_universal = true [}])?\)$/o.rebind("SUPER + SPACE", "omacast launcher", hl.dsp.global("omacast:toggle"), { submap_universal = true })/' "$file"
+    cat >>"$file" <<'LUA'
+
+-- oma-cast unified Omarchy menu bindings (added by `omacast setup hyprland`).
+o.rebind("SUPER + ALT + SPACE", "oma-cast apps and menus", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + C", "oma-cast capture menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + O", "oma-cast toggle menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + H", "oma-cast hardware menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + SHIFT + code:201", "oma-cast Omarchy menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + ESCAPE", "oma-cast system menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + K", "oma-cast keybindings menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + SPACE", "oma-cast background menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + W", "oma-cast background menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + S", "oma-cast share menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + R", "oma-cast reminder menu", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + CTRL + E", "oma-cast emoji picker", hl.dsp.global("omacast:emoji"), { submap_universal = true })
+o.rebind("SUPER + SHIFT + CTRL + SPACE", "oma-cast theme menu", hl.dsp.global("omacast:theme"), { submap_universal = true })
+o.rebind("SUPER + CTRL + T", "oma-cast theme menu", hl.dsp.global("omacast:theme"), { submap_universal = true })
+LUA
+    echo "migrated the generated Alt+Space binding and Omarchy menu shortcuts"
+  fi
+
   if (( legacy_require )); then
     sed -i -E 's/^(\s*)require\("hypr\.oma-cast"\)/\1require("hypr.omacast")/; s/^-- oma-cast launcher bindings$/-- omacast launcher bindings/' "$main"
     echo "updated the require in $main"
@@ -280,7 +323,7 @@ LUA
     printf '\nrequire("hypr.omacast")\n' >>"$main"
     echo "added require(\"hypr.omacast\") to $main"
   fi
-  hyprctl reload >/dev/null && echo "reloaded Hyprland; Alt+Space toggles omacast"
+  hyprctl reload >/dev/null && echo "reloaded Hyprland; Super+Space opens oma-cast and Omarchy menu shortcuts use its unified search"
 }
 
 # QML errors the shell logged for the plugin dir as it's loaded now: everything

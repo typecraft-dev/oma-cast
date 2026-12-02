@@ -59,20 +59,24 @@ Requires Omarchy 4 (Hyprland 0.56+, `omarchy-shell`). Install it from the
 ```sh
 omarchy plugin add https://github.com/typecraft-dev/oma-cast --enable
 ~/.config/omarchy/plugins/typecraft.omacast/bin/omacast install   # link the omacast CLI into ~/.local/bin
-omacast setup hyprland                                              # bind Alt+Space
+omacast setup hyprland                                              # use Super+Space for apps and menus
 omacast doctor                                                      # check everything is wired up
 ```
 
-Press **Alt+Space**. Super+Space stays the Omarchy menu.
+Press **Super+Space** to search applications and Omarchy menu actions together. The default Omarchy shortcuts
+for its app grid, capture, system, background, theme, emoji, share, reminder and keybindings menus also open
+oma-cast; the emoji and theme shortcuts open their dedicated oma-cast views. All Omarchy menu entries remain
+searchable, and `Ctrl+↵` can still open the selected item in Omarchy's original menu.
 
 `omacast setup hyprland` lists what it will change and asks before changing it. It writes
 `~/.config/hypr/omacast.lua` and appends one `require("hypr.omacast")` line to
-`~/.config/hypr/hyprland.lua`; it never edits Omarchy's own files. To use another key, edit
-`omacast.lua`; setup never overwrites one that already exists. To bind it yourself instead, add
-this to your Hyprland config:
+`~/.config/hypr/hyprland.lua`; it never edits Omarchy's own files. It replaces the listed default menu/app
+shortcuts through `o.rebind`; the setup confirmation lists these changes. On rerun it migrates the generated
+Alt+Space binding, while preserving a customized `omacast.lua`. To use another key, edit `omacast.lua`. To bind
+only the main launcher yourself, add this to your Hyprland config:
 
 ```lua
-o.bind("ALT + SPACE", "omacast launcher", hl.dsp.global("omacast:toggle"), { submap_universal = true })
+o.rebind("SUPER + SPACE", "omacast launcher", hl.dsp.global("omacast:toggle"), { submap_universal = true })
 -- While omacast is open it switches Hyprland to this submap, so Super+J/K reach the launcher.
 hl.define_submap("omacast", function()
   hl.bind("SUPER + F24", hl.dsp.no_op()) -- a submap needs one bind to exist
@@ -215,7 +219,7 @@ monitor-input-cycle "$1" && echo "Switching display"
 
 | Key | Does |
 |---|---|
-| `Alt+Space` | Open or close omacast |
+| `Super+Space` | Open or close oma-cast |
 | `↵` / `Ctrl+↵` / `Ctrl+Shift+↵` | Run the first, second or third action |
 | `Shift+↵` | Open a new window of an app (`↵` switches to the one already open) |
 | `Ctrl+K` | Open the action panel (type to filter it; each action shows its shortcut) |
