@@ -42,6 +42,7 @@ Setup
   install                Enable the plugin and link this CLI into ~/.local/bin
                          (a development checkout is also linked into omarchy-shell)
   uninstall              Disable and remove the plugin, offering to remove the hotkey
+  restore-defaults       Remove omacast and return to Omarchy's built-in menu/hotkeys
   setup hyprland [--yes] Bind Alt+Space to the launcher in ~/.config/hypr/omacast.lua
   build-search           Build the optional flea-search helper (needs Rust/cargo)
   doctor                 Check that the pieces are in place
@@ -186,6 +187,13 @@ cmd_uninstall() {
     [[ -n $link ]] && rm "$link" && echo "removed $link"
   done < <(installed_links)
   omarchy-shell -q shell rescanPlugins
+}
+
+# Keep the familiar uninstall path as the implementation: it removes the
+# plugin's Hyprland bindings (after confirmation), then disables/removes the
+# plugin while leaving omacast's data available for a later reinstall.
+cmd_restore_defaults() {
+  cmd_uninstall "$@"
 }
 
 need_checkout() {
@@ -362,6 +370,7 @@ case "${1:-}" in
   build-search) move_legacy_dirs; "$repo/bin/build-search" ;;
   install) cmd_install ;;
   uninstall) cmd_uninstall "${2:-}" ;;
+  restore-defaults|defaults) cmd_restore_defaults "${2:-}" ;;
   reload) cmd_reload ;;
   dev) cmd_dev ;;
   setup)

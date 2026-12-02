@@ -89,8 +89,14 @@ Update with `omarchy plugin update typecraft.omacast`.
 ### Remove
 
 ```sh
-omacast uninstall      # asks to remove the hotkey, then runs: omarchy plugin remove typecraft.omacast
+omacast restore-defaults   # asks to remove omacast's hotkey, then removes the plugin
+# or: omacast uninstall
 ```
+
+This returns launcher access to Omarchy's built-in menu on **Super+Space** and restores any Omarchy
+shortcuts that were overridden in `~/.config/hypr/omacast.lua` (including optional clipboard, emoji and theme
+bindings). It removes the plugin and its own hotkey config; omacast's saved data is kept, so reinstalling later
+will restore your settings and history. `omacast defaults` is a short alias.
 
 Or remove it by hand: `omarchy plugin remove typecraft.omacast`, then delete `~/.config/hypr/omacast.lua`
 and the `require("hypr.omacast")` line in `~/.config/hypr/hyprland.lua`, and `~/.local/bin/omacast`.
@@ -290,7 +296,7 @@ omacast call <method> [json]    # call any backend method; omacast call system.i
 omacast doctor                  # checks the shell, IPC, the backend, QML errors in the shell log, and the hotkey
 omacast setup hyprland [--yes]
 omacast build-search            # build the optional search helper (needs cargo)
-omacast install | uninstall
+omacast install | uninstall | restore-defaults
 ```
 
 Global shortcuts for Hyprland binds: `omacast:toggle`, `omacast:clipboard`, `omacast:emoji`, `omacast:theme`.
