@@ -79,8 +79,11 @@ Rectangle {
           ]
 
           Rectangle {
+            id: button
             required property var modelData
             readonly property bool danger: modelData.primary && alert.spec && alert.spec.destructive
+            readonly property color ink: danger ? "#ffffff" : (modelData.primary ? alert.look.selectedText : alert.look.foreground)
+            readonly property color keyInk: danger ? "#ffffff" : (modelData.primary ? alert.look.selectedSecondary : alert.look.foreground)
             width: (column.width - alert.px(10)) / 2
             height: alert.px(34)
             radius: Style.cornerRadius
@@ -96,14 +99,14 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.PlainText
                 text: modelData.title
-                color: parent.parent.danger ? "#ffffff" : alert.look.foreground
+                color: button.ink
                 font.family: alert.look.fontFamily
                 font.pixelSize: Math.round(Style.font.body * alert.zoom)
               }
               KeyHint {
                 anchors.verticalCenter: parent.verticalCenter
                 keys: modelData.key
-                color: parent.parent.danger ? "#ffffff" : alert.look.foreground
+                color: button.keyInk
                 fontFamily: alert.look.fontFamily
                 zoom: alert.zoom
               }

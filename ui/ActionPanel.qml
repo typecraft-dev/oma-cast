@@ -56,9 +56,13 @@ Rectangle {
     boundsBehavior: Flickable.StopAtBounds
 
     delegate: Item {
+      id: actionRow
       required property var modelData
       required property int index
       readonly property bool newSection: index > 0 && panel.visibleActions[index - 1].section !== modelData.section
+      readonly property bool selected: index === panel.selectedIndex
+      readonly property color ink: selected ? panel.look.selectedText : panel.look.foreground
+      readonly property color mutedInk: selected ? panel.look.selectedSecondary : panel.look.foreground
       width: ListView.view.width
       height: panel.px(34) + (newSection ? panel.px(9) : 0)
 
@@ -78,7 +82,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         height: panel.px(34)
         radius: Style.cornerRadius
-        color: index === panel.selectedIndex ? panel.look.selectedBackground : "transparent"
+        color: actionRow.selected ? panel.look.selectedBackground : "transparent"
 
         Text {
           id: actionIcon
@@ -89,7 +93,7 @@ Rectangle {
           horizontalAlignment: Text.AlignHCenter
           textFormat: Text.PlainText
           text: modelData.icon || ""
-          color: panel.look.foreground
+          color: actionRow.ink
           opacity: 0.75
           font.family: modelData.icon === "" ? "omarchy" : panel.look.fontFamily
           font.pixelSize: panel.px(13)
@@ -103,7 +107,7 @@ Rectangle {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: modelData.title
-          color: panel.look.foreground
+          color: actionRow.ink
           elide: Text.ElideRight
           font.family: panel.look.fontFamily
           font.pixelSize: Math.round(Style.font.body * panel.zoom)
@@ -115,7 +119,7 @@ Rectangle {
           anchors.rightMargin: panel.px(8)
           anchors.verticalCenter: parent.verticalCenter
           keys: modelData.shortcut || ""
-          color: panel.look.foreground
+          color: actionRow.mutedInk
           fontFamily: panel.look.fontFamily
           zoom: panel.zoom
         }

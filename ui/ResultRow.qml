@@ -37,6 +37,9 @@ Item {
   property var look: null
   property var appLibrary: null
   property real zoom: 1
+  readonly property color ink: row.look ? (row.selected ? row.look.selectedText : row.look.foreground) : "transparent"
+  readonly property color mutedInk: row.look ? (row.selected ? row.look.selectedSecondary : row.look.foreground) : "transparent"
+  readonly property bool invertedSelection: !!(row.selected && row.look && row.look.selectedInverted)
 
   signal hovered(int index, var item, var mouse)
   signal clicked(int index, int column)
@@ -109,7 +112,8 @@ Item {
             width: parent.width - row.px(24)
             horizontalAlignment: Text.AlignHCenter
             text: modelData.text
-            color: modelData.answer && row.selected ? row.look.accent : row.look.foreground
+            color: modelData.answer ? row.ink : row.mutedInk
+            opacity: !modelData.answer && row.invertedSelection ? 0.75 : 1
             font.family: row.look.fontFamily
             font.pixelSize: Math.round(Style.font.heading * 1.25 * row.zoom)
             font.weight: modelData.answer ? Font.DemiBold : Font.Normal
@@ -126,7 +130,7 @@ Item {
             width: Math.min(captionText.implicitWidth + row.px(16), parent.width - row.px(24))
             height: captionText.implicitHeight + row.px(6)
             radius: height / 2
-            color: Util.alpha(row.look.foreground, 0.08)
+            color: Util.alpha(row.mutedInk, 0.08)
 
             Text {
               id: captionText
@@ -134,7 +138,7 @@ Item {
               width: Math.min(implicitWidth, parent.parent.width - row.px(40))
               textFormat: Text.PlainText
               text: modelData.caption
-              color: row.look.foreground
+              color: row.mutedInk
               opacity: 0.7
               font.family: row.look.fontFamily
               font.pixelSize: Math.round(Style.font.caption * row.zoom)
@@ -149,12 +153,12 @@ Item {
         width: row.px(28)
         height: row.px(28)
         radius: width / 2
-        color: Util.alpha(row.look.foreground, 0.08)
+        color: Util.alpha(row.mutedInk, 0.08)
         Text {
           anchors.centerIn: parent
           textFormat: Text.PlainText
           text: "→"
-          color: row.look.foreground
+          color: row.mutedInk
           opacity: 0.7
           font.family: row.look.fontFamily
           font.pixelSize: Math.round(Style.font.body * row.zoom)
@@ -214,7 +218,7 @@ Item {
         visible: row.glyph.length > 0
         textFormat: Text.PlainText
         text: row.glyph
-        color: row.selected ? row.look.accent : row.look.foreground
+        color: row.ink
         font.family: row.glyphFont || row.look.fontFamily
         font.pixelSize: row.glyphFont === "omarchy" ? row.px(14) : row.px(17)
       }
@@ -235,13 +239,13 @@ Item {
         radius: row.px(4)
         color: "transparent"
         border.width: 1
-        border.color: Util.alpha(row.look.foreground, 0.3)
+        border.color: Util.alpha(row.mutedInk, 0.3)
         Text {
           id: aliasText
           anchors.centerIn: parent
           textFormat: Text.PlainText
           text: row.alias
-          color: row.look.foreground
+          color: row.mutedInk
           opacity: 0.7
           font.family: row.look.fontFamily
           font.pixelSize: Math.round(Style.font.caption * row.zoom)
@@ -253,7 +257,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: ""
-        color: row.look.accent
+        color: row.selected ? row.look.selectedText : row.look.accent
         opacity: 0.8
         font.family: row.look.fontFamily
         font.pixelSize: Math.round(Style.font.caption * row.zoom)
@@ -264,7 +268,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "✓"
-        color: row.look.accent
+        color: row.selected ? row.look.selectedText : row.look.accent
         font.family: row.look.fontFamily
         font.pixelSize: Math.round(Style.font.body * row.zoom)
       }
@@ -273,8 +277,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: row.typeLabel
-        color: row.look.foreground
-        opacity: 0.45
+        color: row.mutedInk
+        opacity: row.invertedSelection ? 0.65 : 0.45
         font.family: row.look.fontFamily
         font.pixelSize: Math.round(Style.font.bodySmall * row.zoom)
       }
@@ -293,7 +297,7 @@ Item {
         id: titleText
         textFormat: Text.PlainText
         text: row.title
-        color: row.look.foreground
+        color: row.ink
         font.family: row.look.fontFamily
         font.pixelSize: Math.round(Style.font.title * row.zoom)
         elide: Text.ElideRight
@@ -304,8 +308,8 @@ Item {
         textFormat: Text.PlainText
         text: row.subtitle
         visible: text.length > 0
-        color: row.look.foreground
-        opacity: 0.5
+        color: row.mutedInk
+        opacity: row.invertedSelection ? 0.70 : 0.50
         font.family: row.look.fontFamily
         font.pixelSize: Math.round(Style.font.body * row.zoom)
         anchors.baseline: titleText.baseline
