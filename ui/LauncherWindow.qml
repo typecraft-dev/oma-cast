@@ -11,6 +11,7 @@ import "../core/Rows.js" as Rows
 import "../core/Emoji.js" as Emoji
 import "../core/ClipboardHistory.js" as ClipboardHistory
 import "../core/ScriptCommands.js" as ScriptCommands
+import "../core/Look.js" as Look
 
 // Omarchy 4.0.x dropped qs.Ui.OverlayWindow; this is the same full-screen
 // overlay layer the shell's own emoji picker uses.
@@ -90,13 +91,23 @@ PanelWindow {
     return Math.max(1, Math.round(size * ratio / 15)) * 15 / ratio
   }
 
-  readonly property var look: ({
-    background: Commons.Color.menu.background,
-    foreground: Commons.Color.menu.text,
-    accent: Commons.Color.menu.selectedText,
-    selectedBackground: Commons.Color.menu.selectedBackground,
-    fontFamily: Style.font.menuFamily
-  })
+  readonly property var look: {
+    var background = Commons.Color.menu.background
+    var foreground = Commons.Color.menu.text
+    var selectedBackground = Commons.Color.menu.selectedBackground
+    var selectedText = Commons.Color.menu.selectedText
+    var keepForeground = Look.selectedSecondaryUsesForeground(background, foreground, selectedBackground)
+    return {
+      background: background,
+      foreground: foreground,
+      accent: Commons.Color.accent,
+      selectedBackground: selectedBackground,
+      selectedText: selectedText,
+      selectedSecondary: keepForeground ? foreground : selectedText,
+      selectedInverted: !keepForeground,
+      fontFamily: Style.font.menuFamily
+    }
+  }
   readonly property var borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, Math.max(1, Style.space(2)))
 
   // Omarchy's Glassy windows (`omarchy hyprland window transparency glassy`):
