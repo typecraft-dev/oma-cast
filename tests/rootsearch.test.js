@@ -193,6 +193,39 @@ test("app windows: picks the most recently focused mapped window", () => {
   assert.equal(RS.findAppWindow(clients, []), "")
 })
 
+test("app windows: a web app of another browser profile is not this entry's", () => {
+  // Two profiles, the same web app in both. The windows differ only in the
+  // profile their class ends with, and each entry declares its own.
+  const entry = (name, profile) =>
+    RS.appWindowKeys({
+      id: `Calendar ${name}`,
+      startupClass: `chrome-calendar.google.com__-${profile}`,
+      execString: `/usr/bin/chrome-webapp --profile=${profile} --app=https://calendar.google.com/`
+    })
+  const work = entry("Work", "Work")
+  const home = entry("Home", "Home")
+  const clients = [
+    { class: "chrome-calendar.google.com__-Work", address: "0xa", focusHistoryID: 1, mapped: true },
+    { class: "chrome-calendar.google.com__-Home", address: "0xb", focusHistoryID: 0, mapped: true }
+  ]
+  assert.equal(RS.findAppWindow(clients, work), "0xa")
+  assert.equal(RS.findAppWindow(clients, home), "0xb")
+  // With only the other profile's window open there is nothing to focus, so
+  // the app is launched rather than that window taken.
+  assert.equal(RS.findAppWindow([clients[0]], home), "")
+  // An entry that declares no class of its own still matches on the URL.
+  const any = RS.appWindowKeys({ id: "Calendar", execString: "chrome-webapp --app=https://calendar.google.com/" })
+  assert.equal(RS.findAppWindow([clients[0]], any), "0xa")
+})
+
+test("app windows: the profile is read off a web app class only", () => {
+  assert.equal(RS.webappProfile("chrome-calendar.google.com__-Work"), "work")
+  assert.equal(RS.webappProfile("brave-app.parlichat.com__chats-Profile_1"), "profile_1")
+  assert.equal(RS.webappProfile("chrome-my-profile"), "")
+  assert.equal(RS.webappProfile("firefox"), "")
+  assert.equal(RS.webappProfile(""), "")
+})
+
 test("actions: apps offer Open New Window on Shift+Enter", () => {
   const app = RS.decorate(RS.appCandidate(apps[0]), ctx(), deps)
   const openNew = RS.actionsFor(app).find((a) => a.id === "open-new")

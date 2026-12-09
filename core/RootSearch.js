@@ -134,16 +134,38 @@ function windowClassKeys(windowClass) {
   return keys
 }
 
+// The browser profile a web app class was opened from, or "" for a class that
+// names no profile. Someone running two browser profiles can have the same web
+// app in both, and then this last segment is the only thing their windows
+// differ in: chrome-calendar.google.com__-Default against
+// chrome-calendar.google.com__-Work. The host has a dot in it, which keeps a
+// plain class such as chrome-myprofile out.
+function webappProfile(windowClass) {
+  var m = String(windowClass || "").toLowerCase().match(/^(?:brave|chrome|chromium)-(.*)-([^-]*)$/)
+  return m && m[1].indexOf(".") >= 0 ? m[2] : ""
+}
+
 // Address of the most recently focused window of an app, or "" when none is
 // open. focusHistoryID 0 is the focused window, higher is older.
 function findAppWindow(clients, keys) {
   if (!keys || !keys.length) return ""
+  // The profile this entry's own class names, when it names one. Opening the
+  // entry can only ever produce a window in that profile, so a match on the
+  // URL alone must not reach across to another profile's copy of the app -
+  // focusing that one takes you to a window the entry did not open, and the
+  // app you asked for never opens at all.
+  var want = ""
+  for (var k = 0; k < keys.length && !want; k++) want = webappProfile(keys[k])
   var best = null
   for (var i = 0; i < (clients || []).length; i++) {
     var c = clients[i]
     if (!c || !c.class || c.mapped === false) continue
-    var matches = windowClassKeys(c.class).some(function(k) { return keys.indexOf(k) >= 0 })
-    if (matches && (!best || c.focusHistoryID < best.focusHistoryID)) best = c
+    var windowKeys = windowClassKeys(c.class)
+    if (!windowKeys.some(function(k) { return keys.indexOf(k) >= 0 })) continue
+    var byClass = windowKeys.length > 0 && keys.indexOf(windowKeys[0]) >= 0
+    var profile = webappProfile(c.class)
+    if (!byClass && want && profile && profile !== want) continue
+    if (!best || c.focusHistoryID < best.focusHistoryID) best = c
   }
   return best ? String(best.address) : ""
 }
@@ -517,6 +539,7 @@ if (typeof module !== "undefined") {
     appCandidate: appCandidate,
     appWindowKeys: appWindowKeys,
     windowClassKeys: windowClassKeys,
+    webappProfile: webappProfile,
     findAppWindow: findAppWindow,
     menuCandidate: menuCandidate,
     menuCandidates: menuCandidates,
