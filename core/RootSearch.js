@@ -305,6 +305,27 @@ function passesFilter(candidate, filter) {
   return (candidate.type === "application") === (filter === "applications")
 }
 
+// Timer rows (core/Countdown.js): a start row for "timer 5 [name]", the
+// cancel row, or, for exactly "timer", the running row plus quick presets.
+function timerRows(q, ctx, deps) {
+  if (!deps.Countdown) return []
+  var parsed = deps.Countdown.parse(q)
+  if (parsed) {
+    var row = deps.Countdown.candidate(parsed)
+    if (ctx.timer && ctx.timer.running && parsed.seconds) row.subtitle = "Replaces the running timer"
+    return [row]
+  }
+  if (String(q || "").trim().toLowerCase() !== "timer") return []
+  var running = ctx.timer && ctx.timer.running
+  var rows = []
+  if (running) rows.push(deps.Countdown.candidate({ running: true }, ctx.timer))
+  return rows.concat(deps.Countdown.presets().map(function(p) {
+    var row = deps.Countdown.candidate(p)
+    if (running) row.subtitle = "Replaces the running timer"
+    return row
+  }))
+}
+
 function rootSections(candidates, query, ctx, deps) {
   var q = String(query || "").trim()
   var filtered = ctx.filter && ctx.filter !== "all"
@@ -320,6 +341,8 @@ function rootSections(candidates, query, ctx, deps) {
     var results = deps.Ranker.rank(searchable, q, opts)
     var sections = []
     if (ctx.calculation && !filtered) sections.push({ id: "calculator", title: "Calculator", rows: [{ candidate: calculatorCandidate(ctx.calculation), record: null }] })
+    var timers = ctx.filter === "applications" ? [] : timerRows(q, ctx, deps)
+    if (timers.length) sections.push({ id: "timer", title: "Timer", rows: timers.map(function(candidate) { return { candidate: candidate, record: null } }) })
     if (results.length > 0) sections.push({ id: "results", title: "Results", rows: results })
     if (!filtered) sections.push({ id: "fallback-commands", title: "Use “" + q + "” with…", rows: fallbackRows(q) })
     return sections
@@ -364,6 +387,13 @@ function submenuSections(candidates, menuId, query, ctx, deps) {
 }
 
 function actionsFor(candidate) {
+  if (candidate.kind === "timer") {
+    if (candidate.timerAction === "running") return [
+      { id: "cancel", title: "Cancel Timer", shortcut: "↵", section: "primary" },
+      { id: "add-minute", title: "Add 1 Minute", shortcut: "Ctrl ↵", section: "primary" }
+    ]
+    return [{ id: "open", title: candidate.timerAction === "start" ? "Start Timer" : "Cancel Timer", shortcut: "↵", section: "primary" }]
+  }
   if (candidate.kind === "calculator" || candidate.kind === "calculator-history") {
     // ↵ copies, Ctrl ↵ pastes (SPEC §8 Calculator) [O]; delete keys are
     // the Windows `clear` shortcuts (ref 04 §2.8).

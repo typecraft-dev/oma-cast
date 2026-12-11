@@ -13,6 +13,7 @@ import "core/Frecency.js" as Frecency
 import "core/OmarchyMenu.js" as OmarchyMenu
 import "core/RootSearch.js" as RootSearch
 import "core/Calculator.js" as Calculator
+import "core/Countdown.js" as Countdown
 import "core/ClipboardHistory.js" as ClipboardHistory
 import "core/Themes.js" as Themes
 import "core/Emoji.js" as Emoji
@@ -38,7 +39,7 @@ Item {
 
   readonly property var registry: Rpc.createRegistry()
   readonly property double startedAt: Date.now()
-  readonly property var deps: ({ Ranker: Ranker, Frecency: Frecency, OmarchyMenu: OmarchyMenu })
+  readonly property var deps: ({ Ranker: Ranker, Frecency: Frecency, OmarchyMenu: OmarchyMenu, Countdown: Countdown })
 
   property var candidates: []
   property var candidatesById: ({})
@@ -144,7 +145,8 @@ Item {
       commands: settingsStore.loaded ? settingsStore.doc.commands : ({}),
       frecency: frecencyStore.loaded ? frecencyStore.doc.items : ({}),
       nowMs: Date.now(),
-      sensitivity: settingsStore.loaded ? settingsStore.doc.general.rootSearchSensitivity : "medium"
+      sensitivity: settingsStore.loaded ? settingsStore.doc.general.rootSearchSensitivity : "medium",
+      timer: countdown.status()
     }
   }
 
@@ -682,6 +684,8 @@ Item {
       },
       getActions: function(data) {
         var rowId = String(data && data.id || "")
+        var timer = Countdown.fromId(rowId)
+        if (timer) return RootSearch.actionsFor(Countdown.candidate(timer, countdown.status()))
         if (rowId === RootSearch.CALCULATOR_ID) return RootSearch.actionsFor({ kind: "calculator" })
         if (rowId.indexOf("calculator-history:") === 0) return RootSearch.actionsFor({ kind: "calculator-history" })
         if (rowId.indexOf("theme:") === 0) {
@@ -707,6 +711,8 @@ Item {
       getItemInfo: function(data) {
         var rowId = String(data && data.id || "")
         var nowMs = Date.now()
+        var timer = Countdown.fromId(rowId)
+        if (timer) return RootSearch.aboutFor(Countdown.candidate(timer, countdown.status()), nowMs)
         if (rowId === RootSearch.CALCULATOR_ID) {
           var calc = backend.calculate(String(data.query || ""))
           return calc ? RootSearch.aboutFor(RootSearch.calculatorCandidate(calc), nowMs) : []
@@ -732,6 +738,12 @@ Item {
         return RootSearch.aboutFor(candidate, nowMs)
       },
       performAction: function(data) {
+        if (data && Countdown.fromId(data.id)) {
+          var result = countdown.perform(data.id, data.action || "open")
+          // The HUD invokes an external command. Keep timer names out of argv.
+          return result.started ? { close: true, hud: "Timer started · " + Countdown.label(result.timer.seconds) }
+            : { toast: { style: "success", title: result.title } }
+        }
         if (data && String(data.id).indexOf("theme:") === 0) {
           var theme = backend.themeEntry(data.id)
           if (!theme) throw new Error("No such theme")
@@ -769,6 +781,12 @@ Item {
         return backend.performAction(data)
       },
       getSearchHistory: function() { return frecencyStore.loaded ? frecencyStore.doc.searchHistory : [] }
+    })
+
+    Rpc.register(backend.registry, "timer", {
+      start: function(data) { return countdown.start(data && data.seconds, data && data.name) },
+      cancel: function() { return countdown.cancel() },
+      status: function() { return countdown.status() }
     })
 
     // Names from Raycast's calculator namespace (ref 02 §2).
@@ -889,6 +907,16 @@ Item {
     enabled: backend.config.clipboardHistory
     onCaptured: function(observation) { backend.recordClipboard(observation) }
     onMessage: function(level, text) { backend.log(level, "clipboard", text, null) }
+  }
+
+  CountdownTimer {
+    id: countdown
+    onFinished: function(seconds, name) {
+      // The optional name stays in-process rather than reaching argv.
+      Quickshell.execDetached(["omarchy-notification-send", "--app-name=omacast", "-g", "󰢌", "-t", "0", "Timer", Countdown.label(seconds) + " done"])
+      Quickshell.execDetached(["pw-play", "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"])
+      backend.emit("timer.finished", { seconds: seconds, name: name })
+    }
   }
 
   ThemeSource {
