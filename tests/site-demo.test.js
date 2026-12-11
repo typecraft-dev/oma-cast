@@ -52,3 +52,13 @@ test("the snapshot says nothing about the machine it was taken on", () => {
 test("the page's own scripts parse", () => {
   for (const file of ["launcher.js", "app.js"]) new vm.Script(fs.readFileSync(path.join(root, "site/public", file), "utf8"), { filename: file })
 })
+
+test("the bundled countdown can be used by the browser launcher", async () => {
+  const { Core } = await core()
+  const now = 0
+  const sections = Core.RootSearch.rootSections([], "timer 5 Earl Grey", {}, Core)
+  const row = sections.find(section => section.id === "timer").rows[0].candidate
+  const result = Core.Countdown.perform(null, row.id, "open", now)
+  assert.equal(result.timer.name, "Earl Grey")
+  assert.equal(Core.Countdown.status(result.timer, 1000).remaining, 299)
+})

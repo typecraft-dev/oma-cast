@@ -144,6 +144,13 @@ Currency rates are ECB reference rates (see [network access](#dependencies-and-n
 `config.json` sets `remToPxRate` (16), `workHoursPerDay` (8) and `clockFormat` (`auto` follows your locale,
 or `12h` / `24h`).
 
+## Countdown timer
+
+Type `timer 5`, `timer 90s`, or `timer 1:30 Earl Grey` and press Enter to start a countdown.
+Search for `timer` to see the time left, add a minute with `Ctrl+Enter`, or cancel with Enter on the running timer.
+`timer cancel` also stops it. Starting another timer replaces the current one.
+The countdown keeps running while the launcher is hidden and sends a notification with a sound when it ends.
+
 ## Clipboard History
 
 Search **Clipboard History** in the root search, or bind it directly:

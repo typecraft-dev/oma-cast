@@ -8,7 +8,8 @@
   if (!Core) return
   var Ranker = Core.Ranker, Frecency = Core.Frecency, OmarchyMenu = Core.OmarchyMenu, RootSearch = Core.RootSearch
   var Calculator = Core.Calculator, Emoji = Core.Emoji, Themes = Core.Themes, ClipboardHistory = Core.ClipboardHistory, Schema = Core.Schema
-  var deps = { Ranker: Ranker, Frecency: Frecency, OmarchyMenu: OmarchyMenu }
+  var Countdown = Core.Countdown
+  var deps = { Ranker: Ranker, Frecency: Frecency, OmarchyMenu: OmarchyMenu, Countdown: Countdown }
 
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms) }) }
@@ -157,6 +158,9 @@
       theme: new Store("theme", function () { return { current: THEMES[0].slug } }, storage)
     }
     this.onTheme = null
+    this.onTimerFinished = null
+    this.timer = null
+    this.timerWakeup = 0
     this.zones = zoneOffsets()
     var hour12 = false
     try { hour12 = !!new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 } catch (e) {}
@@ -167,6 +171,7 @@
   }
 
   Backend.prototype.reset = function () {
+    this.armTimer(null)
     for (var name in this.stores) this.stores[name].reset()
     if (this.onTheme) this.onTheme(this.theme())
   }
@@ -195,8 +200,21 @@
   Backend.prototype.context = function () {
     return {
       commands: this.stores.settings.doc.commands, frecency: this.stores.frecency.doc.items,
-      nowMs: Date.now(), sensitivity: this.stores.settings.doc.general.rootSearchSensitivity
+      nowMs: Date.now(), sensitivity: this.stores.settings.doc.general.rootSearchSensitivity,
+      timer: Countdown.status(this.timer, Date.now())
     }
+  }
+
+  Backend.prototype.armTimer = function (timer) {
+    clearTimeout(this.timerWakeup)
+    this.timer = timer
+    if (!timer) return
+    var backend = this
+    this.timerWakeup = setTimeout(function () {
+      if (Date.now() < timer.endsAt) { backend.armTimer(timer); return }
+      backend.timer = null
+      if (backend.onTimerFinished) backend.onTimerFinished(timer)
+    }, Math.max(1, timer.endsAt - Date.now()))
   }
 
   Backend.prototype.decorated = function (id) {
@@ -308,6 +326,8 @@
 
   // rootSearch.getActions
   Backend.prototype.getActions = function (id) {
+    var timer = Countdown.fromId(id)
+    if (timer) return RootSearch.actionsFor(Countdown.candidate(timer, Countdown.status(this.timer, Date.now())))
     if (id === RootSearch.CALCULATOR_ID) return RootSearch.actionsFor({ kind: "calculator" })
     if (id.indexOf("calculator-history:") === 0) return RootSearch.actionsFor({ kind: "calculator-history" })
     if (id.indexOf("theme:") === 0) return Themes.actionsFor(this.themeEntry(id), this.stores.theme.doc.current)
@@ -454,6 +474,11 @@
   // rootSearch.performAction
   Backend.prototype.performAction = function (data) {
     var id = String(data.id || ""), action = String(data.action || "open"), query = String(data.query || "").trim()
+    if (Countdown.fromId(id)) {
+      var result = Countdown.perform(this.timer, id, action, Date.now())
+      this.armTimer(result.timer)
+      return { toast: { style: "success", title: result.title } }
+    }
     if (id.indexOf("theme:") === 0) {
       var theme = this.themeEntry(id)
       if (!theme) throw new Error("No such theme")
@@ -573,6 +598,11 @@
     options = options || {}
     this.root = root
     this.backend = backend
+    var launcher = this
+    backend.onTimerFinished = function (timer) {
+      launcher.rebuild(false)
+      launcher.showToast("success", (timer.name || "Timer") + " finished")
+    }
     this.interactive = options.interactive !== false
     this.onDismiss = options.onDismiss || function () {}
     root.classList.add("oc")

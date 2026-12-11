@@ -198,3 +198,13 @@ test("actions: apps offer Open New Window on Shift+Enter", () => {
   const openNew = RS.actionsFor(app).find((a) => a.id === "open-new")
   assert.equal(openNew.shortcut, "Shift ↵")
 })
+
+test("timer queries show countdown actions in command search", () => {
+  const Countdown = require("../core/Countdown.js")
+  const run = (query, context) => RS.rootSections(candidates(), query, ctx(context), { ...deps, Countdown })
+  const sections = run("timer 90s Earl Grey", { filter: "commands" })
+  assert.equal(sections.find(s => s.id === "timer").rows[0].candidate.id, "timer:90:Earl%20Grey")
+  assert.equal(run("timer 90s", { filter: "applications" }).some(s => s.id === "timer"), false)
+  const active = run("timer", { timer: { running: true, seconds: 90, remaining: 45 } }).find(s => s.id === "timer").rows[0].candidate
+  assert.deepEqual(RS.actionsFor(active).map(action => action.id), ["cancel", "add-minute"])
+})
