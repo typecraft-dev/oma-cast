@@ -189,7 +189,7 @@ test("aliases keep native editing while rejecting spaces", () => {
 test("hiding resets input composition and cancels pending search results", () => {
   const events = []
   const window = {
-    shown: false, mapped: true, searchSerial: 5, searchPending: true,
+    shown: false, mapped: true, usingHyprland: true, searchSerial: 5, searchPending: true,
     backend: { cancelSearch: () => events.push("cancel") },
     closePopups: () => events.push("close-popups"),
     general: { popToRootTimeout: 90 }
@@ -207,7 +207,7 @@ test("hiding resets input composition and cancels pending search results", () =>
 test("showing keeps the mapped-surface path without cancelling search or composition", () => {
   const events = []
   const screen = {}
-  const window = { shown: true, mapped: false, pinnedScreen: null, focusedScreen: () => screen }
+  const window = { shown: true, mapped: false, usingHyprland: true, pinnedScreen: null, focusedScreen: () => screen }
   const Hyprland = { dispatch: command => events.push(command) }
   const glassToggle = { reload: () => events.push("glassy") }
   vm.runInNewContext(body("onShownChanged:"), { window, Hyprland, glassToggle })

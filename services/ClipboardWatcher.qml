@@ -98,6 +98,9 @@ fi
     onExited: function(exitCode) {
       if (!watcher.wanted) return
       watcher.message("warning", "clipboard watcher exited (" + exitCode + "); restarting")
+      // 127 is wl-paste missing (wl-clipboard not installed): retry once a
+      // minute rather than spawning a process every 2 s for nothing.
+      restartTimer.interval = exitCode === 127 ? 60000 : 2000
       restartTimer.restart()
     }
   }

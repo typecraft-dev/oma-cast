@@ -46,8 +46,11 @@ PanelWindow {
   visible: window.mapped
   screen: window.pinnedScreen
   property var pinnedScreen: null
+  // Under another compositor (labwc, sway, …) there is no Hyprland: no
+  // focused monitor, no monitor scale to wait for, no submaps.
+  readonly property bool usingHyprland: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
   function focusedScreen() {
-    var monitor = Hyprland.focusedMonitor
+    var monitor = window.usingHyprland ? Hyprland.focusedMonitor : null
     var screens = Quickshell.screens
     for (var i = 0; i < screens.length; i++) {
       if (monitor && screens[i].name === monitor.name) return screens[i]
@@ -56,6 +59,14 @@ PanelWindow {
   }
   mask: window.shown ? null : noInput
   Region { id: noInput }
+  // The window is active while Hyprland gives it the keyboard. Hiding drops
+  // the keyboard request, and this turns false once Hyprland has moved the
+  // keyboard elsewhere: the earliest moment another window can take focus.
+  readonly property bool hasKeyboard: keyboardProbe.active
+  Item {
+    id: keyboardProbe
+    readonly property bool active: Window.active
+  }
   anchors { top: true; bottom: true; left: true; right: true }
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
@@ -165,7 +176,14 @@ PanelWindow {
     : "Search for apps and commands…"
 
   readonly property int cardWidth: Math.min(px(750), width - Style.gapsOut * 2)
-  readonly property int fullHeight: Math.min(px(475), height - Style.gapsOut * 2)
+  // On a narrow screen (a phone or a small portrait display) the card sits at
+  // the top, just under the bar, leaving the lower half free for an
+  // on-screen keyboard, instead of a quarter of the way down.
+  readonly property bool narrow: width < px(500)
+  readonly property int narrowTop: Style.bar.sizeHorizontal + Style.gapsOut
+  readonly property int fullHeight: window.narrow
+    ? Math.min(px(475), height - window.narrowTop - Style.gapsOut)
+    : Math.min(px(475), height - Style.gapsOut * 2)
   readonly property int headerHeight: px(66)
   readonly property int footerHeight: px(42)
 
@@ -217,15 +235,20 @@ PanelWindow {
   // mapping at scale 1, which showed stretched and soft, with scale-dependent
   // sizes jumping as the real scale landed.
   readonly property var targetMonitor: {
+    if (!window.usingHyprland) return null
     var monitors = Hyprland.monitors.values
     for (var i = 0; i < monitors.length; i++) {
       if (window.screen && monitors[i].name === window.screen.name) return monitors[i]
     }
     return null
   }
-  readonly property bool contentReady: window.shown && !!window.screen && !!window.targetMonitor
+  readonly property bool contentReady: window.shown && !!window.screen
+    && (!window.usingHyprland || !!window.targetMonitor)
     && window.width === window.screen.width && window.height === window.screen.height
-    && Math.round(window.devicePixelRatio * 120) === Math.round(window.targetMonitor.scale * 120)
+    // Qt keeps devicePixelRatio at 1 on an output scaled below 1 (0.8 here), so
+    // the plain comparison never held there and the card stayed invisible.
+    && (!window.usingHyprland
+        || Math.round(window.devicePixelRatio * 120) === Math.round(Math.max(1, window.targetMonitor.scale) * 120))
   property bool contentRevealed: false
   onContentReadyChanged: {
     window.contentRevealed = false
@@ -234,7 +257,7 @@ PanelWindow {
     if (window.contentReady) Qt.callLater(function() { if (window.contentReady) window.contentRevealed = true })
   }
   // Live monitor scaling emits no Hyprland event, so refresh the cached scale.
-  onDevicePixelRatioChanged: if (window.shown) Hyprland.refreshMonitors()
+  onDevicePixelRatioChanged: if (window.shown && window.usingHyprland) Hyprland.refreshMonitors()
   // Also what keeps the mapped surface blank while hidden: contentReady needs shown.
   Binding {
     target: window.contentItem
@@ -243,12 +266,15 @@ PanelWindow {
   }
 
   // A reload or disable while shown would otherwise leave Hyprland in the submap.
-  Component.onDestruction: if (window.shown) Hyprland.dispatch('hl.dsp.submap("reset")')
+  Component.onDestruction: if (window.shown && window.usingHyprland) Hyprland.dispatch('hl.dsp.submap("reset")')
   onShownChanged: {
     // The "omacast" submap (omacast.lua) lets Super+J/K past Hyprland's binds.
-    Hyprland.dispatch('hl.dsp.submap("' + (window.shown ? "omacast" : "reset") + '")')
+    if (window.usingHyprland) Hyprland.dispatch('hl.dsp.submap("' + (window.shown ? "omacast" : "reset") + '")')
     if (window.shown) {
       var target = window.focusedScreen()
+      // An output that goes away (lid, suspend, dock) takes the layer surface
+      // with it, while `visible` stays true: unmap first, or nothing maps again.
+      if (window.mapped && !window.backingWindowVisible) window.mapped = false
       if (target !== window.pinnedScreen) window.pinnedScreen = target
       window.mapped = true
       glassToggle.reload()
@@ -895,7 +921,8 @@ PanelWindow {
     height: window.compact ? window.headerHeight + card.borderTop + card.borderBottom : window.fullHeight
     radius: Style.cornerRadius
     anchors.horizontalCenter: parent.horizontalCenter
-    y: Math.max(Style.gapsOut, Math.min(Math.round(window.height / 4), window.height - window.fullHeight - Style.gapsOut))
+    y: window.narrow ? window.narrowTop
+      : Math.max(Style.gapsOut, Math.min(Math.round(window.height / 4), window.height - window.fullHeight - Style.gapsOut))
     color: window.cardBackground
     borderSpec: window.borderSpec
     clip: true
