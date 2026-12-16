@@ -17,6 +17,7 @@ function contentReady(window) {
 function shownOn(scale, devicePixelRatio) {
   const screen = { name: "HDMI-A-1", width: 2400, height: 1350 }
   return {
+    usingHyprland: true,
     shown: true,
     screen,
     targetMonitor: { name: screen.name, scale },
@@ -41,4 +42,14 @@ test("content is revealed on an output scaled below 1", () => {
 test("content stays hidden until the surface has the output's size", () => {
   assert.equal(contentReady({ ...shownOn(0.8, 1), width: 1920 }), false)
   assert.equal(contentReady({ ...shownOn(1, 1), shown: false }), false)
+})
+
+// Under another compositor (labwc, sway, …) there is no Hyprland monitor to
+// wait for: the surface having the output's size is enough.
+test("content is revealed without Hyprland once the surface has the output's size", () => {
+  const screen = { name: "DSI-1", width: 375, height: 667 }
+  const window = { usingHyprland: false, shown: true, screen, targetMonitor: null, width: 375, height: 667, devicePixelRatio: 2 }
+  assert.equal(contentReady(window), true)
+  assert.equal(contentReady({ ...window, height: 600 }), false)
+  assert.equal(contentReady({ ...window, shown: false }), false)
 })
