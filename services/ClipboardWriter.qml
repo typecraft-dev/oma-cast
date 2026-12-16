@@ -8,8 +8,23 @@ import Quickshell.Io
 Item {
   id: writer
 
+  property bool launcherHasKeyboard: false
   property var queued: null
   signal failed(string message)
+
+  // Only picker symbols take this path, never arbitrary clipboard contents.
+  function insertEmoji(symbol) { writer.send({ emoji: true, text: String(symbol) }) }
+
+  // Like AppFocuser, wait for keyboard release, not an unmap: the launcher
+  // stays mapped while hidden. If the handoff stalls, copy without typing.
+  onLauncherHasKeyboardChanged: if (!writer.launcherHasKeyboard) writer.flush()
+  Timer {
+    id: handoffTimeout
+    interval: 500
+    onTriggered: {
+      if (writer.queued && writer.queued.emoji) writer.copy(writer.queued.text)
+    }
+  }
 
   function copy(text, mime) { writer.send({ text: String(text), mime: mime || "", paste: false }) }
   function paste(text, mime) { writer.send({ text: String(text), mime: mime || "", paste: true }) }
@@ -18,9 +33,24 @@ Item {
   function copyFile(path, mime, paste) { writer.send({ file: String(path), mime: String(mime), paste: !!paste }) }
 
   function send(item) {
-    if (proc.running) { writer.queued = item; return }
+    writer.queued = item
+    handoffTimeout.stop()
+    writer.flush()
+  }
+
+  function flush() {
+    var item = writer.queued
+    if (!item) return
+    if (item.emoji && writer.launcherHasKeyboard) {
+      if (!handoffTimeout.running) handoffTimeout.start()
+      return
+    }
+    handoffTimeout.stop()
+    if (proc.running) return
+    writer.queued = null
     proc.text = item.file ? "" : item.text
-    proc.command = ["bash", "-lc", item.paste ? writer.pasteScript : writer.copyScript, "omacast-copy", item.mime || "", item.file || ""]
+    proc.command = item.emoji ? ["wtype", "-"]
+      : ["bash", "-lc", item.paste ? writer.pasteScript : writer.copyScript, "omacast-copy", item.mime || "", item.file || ""]
     proc.stdinEnabled = !item.file
     proc.running = true
   }
@@ -49,10 +79,8 @@ esac'
       proc.stdinEnabled = false
     }
     onExited: function(exitCode) {
-      if (exitCode !== 0) writer.failed("Could not copy to the clipboard")
-      var next = writer.queued
-      writer.queued = null
-      if (next) writer.send(next)
+      if (exitCode !== 0) writer.failed(proc.command[0] === "wtype" ? "Could not insert emoji" : "Could not copy to the clipboard")
+      writer.flush()
     }
   }
 }

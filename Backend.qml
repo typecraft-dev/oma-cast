@@ -276,7 +276,7 @@ Item {
       case "open":
       case "paste":
         uprank()
-        clipboard.paste(c.symbol)
+        clipboard.insertEmoji(c.symbol)
         return { close: true }
       case "copy":
         uprank()
@@ -881,6 +881,7 @@ Item {
 
   ClipboardWriter {
     id: clipboard
+    launcherHasKeyboard: backend.launcherHasKeyboard
     onFailed: function(message) { backend.log("error", "clipboard", message, null) }
   }
 
