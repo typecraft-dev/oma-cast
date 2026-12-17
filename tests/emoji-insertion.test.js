@@ -10,13 +10,20 @@ function harness() {
   const proc = { running: false }
   const handoffTimeout = { start() { this.running = true }, stop() { this.running = false } }
   const writer = { launcherHasKeyboard: true, copyScript: "copy" }
-  const context = vm.createContext({ writer, proc, handoffTimeout })
-  for (const name of ["insertEmoji", "copy", "send", "flush"]) {
+  const ToplevelManager = { activeToplevel: { appId: "foot" } }
+  const context = vm.createContext({ writer, proc, handoffTimeout, ToplevelManager })
+  for (const name of ["emojiCommand", "insertEmoji", "copy", "send", "flush"]) {
     const body = source.match(new RegExp(`  function ${name}\\(.*?\\) \\{(?:[^\\n]*\\}|[\\s\\S]*?\\n  \\})`))[0]
     writer[name] = vm.runInContext(`(${body})`, context)
   }
   const timeout = () => vm.runInContext(source.match(/onTriggered: \{([\s\S]*?)\n    \}/)[1], context)
-  return { writer, proc, handoffTimeout, timeout }
+  const onExited = vm.runInContext(`(${source.match(/onExited: (function[\s\S]*?\n    \})/)[1]})`, context)
+  function exit() {
+    assert.equal(proc.running, true)
+    proc.running = false
+    onExited(0)
+  }
+  return { writer, proc, handoffTimeout, timeout, exit }
 }
 
 test("emoji waits for keyboard release and goes to stdin only once", () => {
@@ -34,6 +41,28 @@ test("emoji waits for keyboard release and goes to stdin only once", () => {
   writer.flush()
   assert.equal(proc.running, false)
 })
+
+for (const stalled of [false, true]) {
+  test(`process exit starts a waiting ${stalled ? "copy-only timeout" : "emoji"} exactly once`, () => {
+    const { writer, proc, timeout, exit } = harness()
+    writer.copy("first")
+    writer.launcherHasKeyboard = stalled
+    writer.insertEmoji("😂")
+    if (stalled) timeout()
+    assert.equal(proc.text, "first")
+    exit()
+    assert.equal(proc.running, true)
+    assert.equal(proc.text, "😂")
+    assert.deepEqual([...proc.command], stalled
+      ? ["bash", "-lc", "copy", "omacast-copy", "", ""]
+      : ["wtype", "-"])
+    exit()
+    assert.equal(proc.running, false)
+    writer.launcherHasKeyboard = false
+    writer.flush()
+    assert.equal(proc.running, false)
+  })
+}
 
 test("stalled handoff copies without typing or replaying on release", () => {
   const { writer, proc, timeout } = harness()

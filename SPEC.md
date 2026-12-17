@@ -279,6 +279,8 @@ Common to all DEs: logind (lock/suspend/hibernate/poweroff/reboot), PipeWire `wp
 - When writing a concealed copy, set that hint MIME.
 - **Paste** = write all representations, give focus back to the previous window (hide the launcher first), wait ~50 ms, then send Ctrl+V. For terminals (by WM class: kitty, alacritty, foot, wezterm, ghostty, konsole, gnome-terminal) send **Ctrl+Shift+V**. Keep a per-app override table.
 
+- **Emoji picker [D]**: Enter waits for keyboard release (500 ms maximum, then copy only). Send the symbol on stdin to `wtype -`, except in Chrome/Chromium and their web apps, where UTF-8 clipboard paste via Ctrl+V replaces the clipboard. Ctrl+Enter still copies.
+
 ### 5.4 Snippet expansion engine [O → D]
 On macOS this runs in the host and is fed by `snippets.register({snippetIds, keywords})` [O]. On Linux, offer two backends:
 1. **evdev reader** (default when the user is in the `input` group).

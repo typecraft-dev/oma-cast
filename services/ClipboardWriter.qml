@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Io
+import Quickshell.Wayland
 
 // Copies (and optionally pastes) text without putting it in any process's
 // argv, where other local users could read it from /proc. The text goes to
@@ -11,6 +12,23 @@ Item {
   property bool launcherHasKeyboard: false
   property var queued: null
   signal failed(string message)
+
+  // Chromium editors can ignore Unicode keysyms even when wtype succeeds.
+  // Ask Hyprland only if the active toplevel hasn't caught up yet.
+  function emojiCommand(appId) {
+    if (!appId) return ["bash", "-c", writer.detectEmojiScript]
+    if (/^(google-chrome|chrome|chromium)([-.]|$)/i.test(appId))
+      return ["bash", "-c", writer.chromeEmojiScript]
+    return ["wtype", "-"]
+  }
+
+  readonly property string chromeEmojiScript: 'wl-copy --type "text/plain;charset=utf-8" && exec wtype -M ctrl -k v -m ctrl'
+  readonly property string detectEmojiScript: 'class=$(hyprctl activewindow -j 2>/dev/null | jq -r ".class // empty" 2>/dev/null)
+if [[ ${class,,} =~ ^(google-chrome|chrome|chromium)([-.]|$) ]]; then
+  ' + writer.chromeEmojiScript + '
+else
+  exec wtype -
+fi'
 
   // Only picker symbols take this path, never arbitrary clipboard contents.
   function insertEmoji(symbol) { writer.send({ emoji: true, text: String(symbol) }) }
@@ -49,7 +67,8 @@ Item {
     if (proc.running) return
     writer.queued = null
     proc.text = item.file ? "" : item.text
-    proc.command = item.emoji ? ["wtype", "-"]
+    proc.emoji = !!item.emoji
+    proc.command = item.emoji ? writer.emojiCommand(ToplevelManager.activeToplevel?.appId)
       : ["bash", "-lc", item.paste ? writer.pasteScript : writer.copyScript, "omacast-copy", item.mime || "", item.file || ""]
     proc.stdinEnabled = !item.file
     proc.running = true
@@ -72,6 +91,7 @@ esac'
   Process {
     id: proc
     property string text: ""
+    property bool emoji: false
     onStarted: {
       if (!proc.stdinEnabled) return
       write(proc.text)
@@ -79,7 +99,7 @@ esac'
       proc.stdinEnabled = false
     }
     onExited: function(exitCode) {
-      if (exitCode !== 0) writer.failed(proc.command[0] === "wtype" ? "Could not insert emoji" : "Could not copy to the clipboard")
+      if (exitCode !== 0) writer.failed(proc.emoji ? "Could not insert emoji" : "Could not copy to the clipboard")
       writer.flush()
     }
   }
