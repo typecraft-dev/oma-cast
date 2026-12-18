@@ -3,6 +3,8 @@ const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const path = require("node:path")
 const vm = require("node:vm")
+const os = require("node:os")
+const { pathToFileURL } = require("node:url")
 const { spawnSync } = require("node:child_process")
 
 const source = fs.readFileSync(path.join(__dirname, "../ui/LauncherWindow.qml"), "utf8")
@@ -186,6 +188,24 @@ test("aliases keep native editing while rejecting spaces", () => {
   assert.equal(h.press("Space", 0, " "), true)
 })
 
+test("native edits strip spaces from an alias and keep the cursor", () => {
+  for (const [kind, text, cursor, query, after] of [
+    ["alias", "my browser", 10, "mybrowser", 9],
+    ["alias", "ff x", 2, "ffx", 2],
+    ["alias", "a\t😀 b", 5, "a😀b", 3],
+    ["root", "12 + 34", 7, "12 + 34", 7],
+    ["menu", "my browser", 3, "my browser", 3]
+  ]) {
+    const queryText = { text, cursorPosition: cursor }
+    const window = { view: { kind }, query: "", setQuery(next) { this.query = next } }
+    const Qt = { binding: expression => expression() }
+    vm.runInNewContext(body("function editQuery(text)"), { window, queryText, text, Qt })
+    assert.equal(window.query, query, kind + " " + text)
+    assert.equal(queryText.text, query, kind + " " + text)
+    assert.equal(queryText.cursorPosition, after, kind + " " + text)
+  }
+})
+
 test("hiding resets input composition and cancels pending search results", () => {
   const events = []
   const window = {
@@ -246,4 +266,74 @@ test("native query input regression tests", t => {
   assert.ifError(result.error)
   assert.ok(result.status === 0, result.stdout + result.stderr)
   assert.match(result.stdout, /QueryInput::test_issue25_insertAtCursor\(\)/)
+})
+
+test("native alias cleanup keeps the displayed text, cursor and binding in sync", t => {
+  const runner = process.env.QMLTESTRUNNER || "/usr/lib/qt6/bin/qmltestrunner"
+  const handler = source.match(/onTextEdited: ([^\n]+)/)
+  assert.ok(handler, "missing native edit handler")
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "omacast-alias-"))
+  try {
+    fs.writeFileSync(path.join(directory, "tst_alias.qml"), `
+import QtQuick
+import QtTest
+import ${JSON.stringify(pathToFileURL(path.join(__dirname, "../ui")).href)}
+Item {
+  id: window
+  width: 500
+  height: 100
+  property var view: ({ kind: "alias" })
+  property string query: ""
+  property int historyIndex: -1
+  function rebuild(reset) {}
+  function setQuery(next) { ${body("function setQuery(next)")} }
+  function editQuery(text) { ${body("function editQuery(text)")} }
+  QueryInput {
+    id: queryText
+    width: 200
+    height: 40
+    text: window.query
+    onTextEdited: ${handler[1]}
+  }
+  TestCase {
+    name: "AliasEditing"
+    when: windowShown
+    function init() {
+      window.query = ""
+      queryText.forceActiveFocus()
+    }
+    function test_nativeAlias() {
+      for (const letter of "my browser") keyClick(letter)
+      compare(window.query, "mybrowser")
+      compare(queryText.text, "mybrowser")
+      compare(queryText.cursorPosition, 9)
+      window.query = "next"
+      compare(queryText.text, "next")
+    }
+    function test_spaceOnlyEdit() {
+      window.query = "ffx"
+      queryText.cursorPosition = 2
+      keyClick(Qt.Key_Space)
+      compare(window.query, "ffx")
+      compare(queryText.text, "ffx")
+      compare(queryText.cursorPosition, 2)
+      window.query = "next"
+      compare(queryText.text, "next")
+    }
+  }
+}
+`)
+    const result = spawnSync(runner, ["-input", directory], {
+      encoding: "utf8", timeout: 30000,
+      env: { ...process.env, QT_QPA_PLATFORM: "offscreen", QT_QPA_PLATFORMTHEME: "", QT_IM_MODULE: "", QSG_RHI_BACKEND: "software", DBUS_SESSION_BUS_ADDRESS: "" }
+    })
+    if (result.error && result.error.code === "ENOENT") {
+      t.skip("Qt 6 qmltestrunner is not installed; set QMLTESTRUNNER for a custom path")
+      return
+    }
+    assert.ifError(result.error)
+    assert.ok(result.status === 0, result.stdout + result.stderr)
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
 })
