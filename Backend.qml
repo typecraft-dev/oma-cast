@@ -44,9 +44,12 @@ Item {
   property var candidatesById: ({})
   property int candidatesRevision: 0
   readonly property bool loading: menuSource.loading || themeSource.loading || nativeSearch.pending !== null || emojiSearch.pending !== null
-  // Bumped when exchange rates or zone offsets arrive, so an open
-  // calculator row re-evaluates.
-  readonly property int calculatorRevision: (calculatorData.rates ? 1 : 0) + calculatorData.ratesFetchedAt + calculatorData.zonesAt
+  // Bumped when exchange rates or zone offsets arrive, or a calculator
+  // setting in config.json changes, so an open calculator row re-evaluates.
+  readonly property int calculatorRevision: (calculatorData.rates ? 1 : 0) + calculatorData.ratesFetchedAt + calculatorData.zonesAt + calculatorSettingsRevision
+  readonly property string calculatorSettings: [backend.config.currencyRates, backend.decimalSeparator, backend.hour12, backend.config.remToPxRate, backend.config.workHoursPerDay].join("|")
+  property int calculatorSettingsRevision: 0
+  onCalculatorSettingsChanged: calculatorSettingsRevision++
 
   signal notification(string method, var data)
 

@@ -456,7 +456,9 @@ function lex(input) {
   var s = input
   var tokens = []
   var i = 0
-  var depth = 0
+  // One entry per open parenthesis: true when it opens a function call
+  // (max(…)), whose commas separate arguments, false for a plain group.
+  var calls = []
   var m
   while (i < s.length) {
     var rest = s.slice(i)
@@ -481,16 +483,17 @@ function lex(input) {
     if ((m = /^0x([0-9a-f]+)(?![0-9a-z])/i.exec(rest))) { tokens.push({ t: "num", v: parseInt(m[1], 16), base: 16 }); i += m[0].length; continue }
     if ((m = /^0b([01]+)(?![0-9a-z])/i.exec(rest))) { tokens.push({ t: "num", v: parseInt(m[1], 2), base: 2 }); i += m[0].length; continue }
     if ((m = /^0o([0-7]+)(?![0-9a-z])/i.exec(rest))) { tokens.push({ t: "num", v: parseInt(m[1], 8), base: 8 }); i += m[0].length; continue }
-    // 1.151,92 and 1,151.92 both read as 1151.92, except inside a call:
-    // max(100,200). See separatedNumber.
-    if (depth === 0 && (m = /^\d+(?:[.,]\d+)+(?:e[+-]?\d+)?/i.exec(rest)) && (v = separatedNumber(m[0])) !== null) {
+    var inCall = calls.length > 0 && calls[calls.length - 1]
+    // 1.151,92 and 1,151.92 both read as 1151.92, except directly inside a
+    // call: max(100,200). See separatedNumber.
+    if (!inCall && (m = /^\d+(?:[.,]\d+)+(?:e[+-]?\d+)?/i.exec(rest)) && (v = separatedNumber(m[0])) !== null) {
       var sepLen = m[0].length
       if (/^k(?![a-zA-Z])/.test(s.slice(i + sepLen))) { v *= 1000; sepLen++ }
       tokens.push({ t: "num", v: v })
       i += sepLen; continue
     }
     // 1,000,000 groups digits, except inside a call: max(100,200).
-    if ((m = (depth > 0 ? /^\d+(?:\.\d+)?(?:e[+-]?\d+)?|^\.\d+(?:e[+-]?\d+)?/i : /^(?:\d{1,3}(?:,\d{3})+(?![\d])|\d+)(?:\.\d+)?(?:e[+-]?\d+)?|^\.\d+(?:e[+-]?\d+)?/i).exec(rest))) {
+    if ((m = (inCall ? /^\d+(?:\.\d+)?(?:e[+-]?\d+)?|^\.\d+(?:e[+-]?\d+)?/i : /^(?:\d{1,3}(?:,\d{3})+(?![\d])|\d+)(?:\.\d+)?(?:e[+-]?\d+)?|^\.\d+(?:e[+-]?\d+)?/i).exec(rest))) {
       var v = parseFloat(m[0].replace(/,/g, ""))
       var len = m[0].length
       // 5k = 5000 (Soulver). [I]
@@ -504,8 +507,11 @@ function lex(input) {
     if (rest.indexOf("**") === 0) { tokens.push({ t: "op", v: "^" }); i += 2; continue }
     if (rest.indexOf("->") === 0 || ch === "→") { tokens.push({ t: "id", v: "to" }); i += ch === "→" ? 1 : 2; continue }
     if ("+-*/^%!(),".indexOf(ch) >= 0) {
-      if (ch === "(") depth++
-      if (ch === ")") depth--
+      if (ch === "(") {
+        var prev = tokens[tokens.length - 1]
+        calls.push(!!(prev && prev.t === "id" && FUNCTIONS[prev.v.toLowerCase()]))
+      }
+      if (ch === ")") calls.pop()
       tokens.push({ t: "op", v: ch }); i++; continue
     }
     if (ch === "×" || ch === "·" || ch === "⋅") { tokens.push({ t: "op", v: "*" }); i++; continue }

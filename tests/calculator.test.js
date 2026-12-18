@@ -203,4 +203,12 @@ test("numbers in German and US notation", () => {
   for (const q of ["1.2.3", "1,2,3", "12.5.2026", "1.15,92"]) assert.equal(C.evaluate(q, env), null, q)
   assert.equal(result("max(1,5)"), "5")
   assert.equal(result("max(1,5)", de), "5")
+  // Plain parentheses are arithmetic, not a call: the same rules apply inside.
+  assert.equal(result("(1,000 + 1) * 2"), "2,002")
+  assert.equal(result("(1,151.92 + 1) * 2"), "2,305.84")
+  assert.equal(result("(1.151 + 1) * 2", de), "2,304")
+  assert.equal(result("(0,5 + 1) * 2", de), "3")
+  assert.equal(result("2 * (1.151,92 - (0,5 + 0,5))", de), "2,301.84")
+  // Inside a call, commas separate arguments, also in a group within it.
+  assert.equal(result("max(1,5, (2,5))", de), "5")
 })
