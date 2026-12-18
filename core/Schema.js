@@ -103,6 +103,9 @@ var configDefaults = {
   workHoursPerDay: 8,
   // "auto" follows the Qt locale; "12h" or "24h" forces a clock. [D]
   clockFormat: "auto",
+  // Which of "." and "," a lone separator before three digits means in the
+  // calculator (1,151 or 1.151); "auto" follows the Qt locale. [D]
+  decimalSeparator: "auto",
   // The All / Applications / Commands filter button (Ctrl+P) beside the root
   // search; false hides it and leaves every result in one list. [D]
   rootFilter: true,
@@ -117,6 +120,7 @@ var configDefaults = {
 // Values a config key or general setting may take, beyond its type.
 var configChoices = {
   clockFormat: ["auto", "12h", "24h"],
+  decimalSeparator: ["auto", ".", ","],
   clipboardHistoryDuration: ["P1D", "P1W", "P1M", "P3M", "P6M", "P1Y", "unlimited"]
 }
 

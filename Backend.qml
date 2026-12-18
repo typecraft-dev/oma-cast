@@ -160,6 +160,12 @@ Item {
     ? Qt.locale().timeFormat(Locale.ShortFormat).toLowerCase().indexOf("ap") >= 0
     : backend.config.clockFormat === "12h"
 
+  // "." or "," for calculator numbers like 1,151, from config.json
+  // decimalSeparator, else the Qt locale.
+  readonly property string decimalSeparator: backend.config.decimalSeparator === "auto"
+    ? (Qt.locale().decimalPoint === "," ? "," : ".")
+    : backend.config.decimalSeparator
+
   function calculatorEnv() {
     return {
       nowMs: Date.now(),
@@ -168,7 +174,8 @@ Item {
       rates: backend.config.currencyRates ? calculatorData.rates : null,
       zones: calculatorData.zones,
       remToPxRate: backend.config.remToPxRate,
-      workHoursPerDay: backend.config.workHoursPerDay
+      workHoursPerDay: backend.config.workHoursPerDay,
+      decimalSeparator: backend.decimalSeparator
     }
   }
 

@@ -410,6 +410,48 @@ function zoneList() {
 
 function CalcError(message) { this.message = message }
 
+// A number written with "." and "," in German or US notation [D]:
+//   both separators   the last one is the decimal point: 1.151,92 and 1,151.92
+//   one, repeated     digit groups: 1.000.000, 1,000,000
+//   one, once         the decimal point (1151,92, 0,5), except before exactly
+//                     three digits with 1-3 non-zero-led digits in front
+//                     (1,151): that is ambiguous, and ENV.decimalSeparator
+//                     ("." unless set to ",") decides.
+// Groups must be 3 digits after a lead of 1-3 digits; anything else (1.2.3,
+// 1.15,92) returns null so lex falls back to its plain reading.
+function separatedNumber(text) {
+  var exp = ""
+  var e = text.search(/e/i)
+  if (e >= 0) { exp = text.slice(e); text = text.slice(0, e) }
+  var lastDot = text.lastIndexOf("."), lastComma = text.lastIndexOf(",")
+  var decimal = null, groupSep = null
+  if (lastDot >= 0 && lastComma >= 0) {
+    decimal = lastDot > lastComma ? "." : ","
+    groupSep = decimal === "." ? "," : "."
+  } else {
+    var sep = lastDot >= 0 ? "." : ","
+    var count = text.split(sep).length - 1
+    var parts = text.split(sep)
+    if (count > 1) groupSep = sep
+    else if (/^[1-9]\d{0,2}$/.test(parts[0]) && parts[1].length === 3) {
+      var preferred = ENV && ENV.decimalSeparator === "," ? "," : "."
+      if (sep === preferred) decimal = sep
+      else groupSep = sep
+    } else decimal = sep
+  }
+  var whole = text, fraction = ""
+  if (decimal) {
+    var at = text.lastIndexOf(decimal)
+    whole = text.slice(0, at)
+    fraction = text.slice(at + 1)
+    if (fraction.indexOf(groupSep || "#") >= 0) return null
+  }
+  if (groupSep && !new RegExp("^[1-9]\\d{0,2}(?:\\" + groupSep + "\\d{3})+$").test(whole)) return null
+  if (!groupSep && !/^\d+$/.test(whole)) return null
+  var digits = groupSep ? whole.split(groupSep).join("") : whole
+  return parseFloat(digits + (fraction ? "." + fraction : "") + exp)
+}
+
 function lex(input) {
   var s = input
   var tokens = []
@@ -439,6 +481,14 @@ function lex(input) {
     if ((m = /^0x([0-9a-f]+)(?![0-9a-z])/i.exec(rest))) { tokens.push({ t: "num", v: parseInt(m[1], 16), base: 16 }); i += m[0].length; continue }
     if ((m = /^0b([01]+)(?![0-9a-z])/i.exec(rest))) { tokens.push({ t: "num", v: parseInt(m[1], 2), base: 2 }); i += m[0].length; continue }
     if ((m = /^0o([0-7]+)(?![0-9a-z])/i.exec(rest))) { tokens.push({ t: "num", v: parseInt(m[1], 8), base: 8 }); i += m[0].length; continue }
+    // 1.151,92 and 1,151.92 both read as 1151.92, except inside a call:
+    // max(100,200). See separatedNumber.
+    if (depth === 0 && (m = /^\d+(?:[.,]\d+)+(?:e[+-]?\d+)?/i.exec(rest)) && (v = separatedNumber(m[0])) !== null) {
+      var sepLen = m[0].length
+      if (/^k(?![a-zA-Z])/.test(s.slice(i + sepLen))) { v *= 1000; sepLen++ }
+      tokens.push({ t: "num", v: v })
+      i += sepLen; continue
+    }
     // 1,000,000 groups digits, except inside a call: max(100,200).
     if ((m = (depth > 0 ? /^\d+(?:\.\d+)?(?:e[+-]?\d+)?|^\.\d+(?:e[+-]?\d+)?/i : /^(?:\d{1,3}(?:,\d{3})+(?![\d])|\d+)(?:\.\d+)?(?:e[+-]?\d+)?|^\.\d+(?:e[+-]?\d+)?/i).exec(rest))) {
       var v = parseFloat(m[0].replace(/,/g, ""))

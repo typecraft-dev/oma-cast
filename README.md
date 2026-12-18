@@ -135,14 +135,20 @@ has its own engine, so there's nothing to install.
 | Number bases | `255 to hex` |
 | Work time | `40 hours in work days` (a work week is 5 days) |
 | Unix time | `unix 1700000000`, `1700000000 to date`, `now to unix` |
+| German or US numbers | `1.151,92 * 2`, `1,151.92 * 2`, `0,5 kg to lb` |
+
+Numbers may use either notation. With both `.` and `,`, the last one is the decimal point; a repeated one
+groups digits (`1.000.000`); a single one is the decimal point (`1151,92`), except before exactly three
+digits (`1,151`), where `decimalSeparator` decides. Results use `1,234.5`. Inside a function call a comma
+separates arguments: `max(1,5)` is 5.
 
 `↵` copies the answer, `Ctrl+↵` pastes it into the app you came from, and `Ctrl+Shift+C` copies
 "question = answer". Each one is saved to **Calculator History** (searchable, kept for 90 days; `Ctrl+D`
 deletes an entry, `Ctrl+Shift+D` deletes all). Trig takes radians unless you add `°` or `deg`.
 
 Currency rates are ECB reference rates (see [network access](#dependencies-and-network-access)).
-`config.json` sets `remToPxRate` (16), `workHoursPerDay` (8) and `clockFormat` (`auto` follows your locale,
-or `12h` / `24h`).
+`config.json` sets `remToPxRate` (16), `workHoursPerDay` (8), `clockFormat` (`auto` follows your locale,
+or `12h` / `24h`) and `decimalSeparator` (`auto` follows your locale, or `.` / `,`).
 
 ## Clipboard History
 
@@ -254,6 +260,7 @@ as soon as you save; an unreadable file falls back to the defaults and logs a wa
 | `remToPxRate` | `16` | Pixels per rem |
 | `workHoursPerDay` | `8` | Hours in a work day |
 | `clockFormat` | `"auto"` | `"auto"`, `"12h"` or `"24h"` |
+| `decimalSeparator` | `"auto"` | What a lone `.` or `,` before three digits means in the calculator (`1,151`): `"auto"` follows your locale, or `"."` / `","` |
 | `rootFilter` | `true` | `false` hides the All / Applications / Commands dropdown and its shortcut |
 | `keepVisibleOnFocusLoss` | `false` | `true` keeps the launcher open when you click outside it |
 | `clipboardHistory` | `true` | `false` stops recording (the history stays) |

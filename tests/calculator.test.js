@@ -176,3 +176,31 @@ test("root search puts the Calculator section first; ↵ copies, Ctrl ↵ pastes
   const calcHistory = RS.rootSections(RS.BUILTINS.map(RS.builtinCandidate), "calc hist", { commands: {}, frecency: {}, nowMs: NOW }, deps)
   assert.equal(calcHistory[0].rows[0].candidate.title, "Calculator History")
 })
+
+test("numbers in German and US notation", () => {
+  // Both separators: the last one is the decimal point.
+  assert.equal(result("1.151,92 * 2"), "2,303.84")
+  assert.equal(result("1,151.92 * 2"), "2,303.84")
+  assert.equal(result("10.000,5 + 1"), "10,001.5")
+  // One separator, repeated: digit groups.
+  assert.equal(result("1.000.000 * 2"), "2,000,000")
+  assert.equal(result("1,000,000 * 2"), "2,000,000")
+  // One separator, not followed by exactly three digits: the decimal point.
+  assert.equal(result("1151,92 * 2"), "2,303.84")
+  assert.equal(result("0,5 + 1"), "1.5")
+  assert.equal(result("1,5 kg to lb"), "3.3069 lb")
+  assert.equal(result("1.151,92 eur in usd"), "$1,293.03")
+  assert.equal(result("€1.151,92 + 19%"), "€1,370.78")
+  assert.equal(result("0,500 + 1"), "1.5", "a leading zero is never a digit group")
+  // One separator before exactly three digits is ambiguous: decimalSeparator decides.
+  assert.equal(result("1,151 + 1"), "1,152")
+  assert.equal(result("1.151 + 1"), "2.151")
+  const de = { ...env, decimalSeparator: "," }
+  assert.equal(result("1,151 + 1", de), "2.151")
+  assert.equal(result("1.151 + 1", de), "1,152")
+  assert.equal(result("1.151,92 * 2", de), "2,303.84")
+  // Malformed groups keep the old reading, and function arguments still split on commas.
+  for (const q of ["1.2.3", "1,2,3", "12.5.2026", "1.15,92"]) assert.equal(C.evaluate(q, env), null, q)
+  assert.equal(result("max(1,5)"), "5")
+  assert.equal(result("max(1,5)", de), "5")
+})
