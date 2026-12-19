@@ -255,6 +255,7 @@ as soon as you save; an unreadable file falls back to the defaults and logs a wa
 | `workHoursPerDay` | `8` | Hours in a work day |
 | `clockFormat` | `"auto"` | `"auto"`, `"12h"` or `"24h"` |
 | `rootFilter` | `true` | `false` hides the All / Applications / Commands dropdown and its shortcut |
+| `rootSearchHiddenMenus` | `[]` | Omarchy menu ids (e.g. `["install"]`) whose items (submenus and actions) stay out of root search; open the menu to reach them |
 | `keepVisibleOnFocusLoss` | `false` | `true` keeps the launcher open when you click outside it |
 | `clipboardHistory` | `true` | `false` stops recording (the history stays) |
 | `clipboardHistoryDuration` | `"P1W"` | How long unpinned entries are kept |

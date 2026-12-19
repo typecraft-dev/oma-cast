@@ -144,6 +144,7 @@ Item {
       commands: settingsStore.loaded ? settingsStore.doc.commands : ({}),
       frecency: frecencyStore.loaded ? frecencyStore.doc.items : ({}),
       nowMs: Date.now(),
+      hiddenMenus: backend.config.rootSearchHiddenMenus,
       sensitivity: settingsStore.loaded ? settingsStore.doc.general.rootSearchSensitivity : "medium"
     }
   }
