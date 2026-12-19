@@ -178,7 +178,11 @@
       return c
     })
     next = next.concat(RootSearch.menuCandidates(this.data.tree, this.data.guards, this.data.providerItems, deps))
-    RootSearch.BUILTINS.forEach(function (def) { next.push(RootSearch.builtinCandidate(def)) })
+    RootSearch.BUILTINS.forEach(function (def) {
+      // The public demo has no local snippet store or editor.
+      if (def.id === "builtin:search-snippets" || def.id === "builtin:create-snippet") return
+      next.push(RootSearch.builtinCandidate(def))
+    })
     var superseded = {}
     RootSearch.BUILTINS.forEach(function (d) { (d.supersedes || []).forEach(function (id) { superseded[id] = true }) })
     next = next.filter(function (c) { return !superseded[c.id] })
