@@ -68,9 +68,11 @@ Item {
     if (!r.ok) return r
     var outcome = r.data || {}
     if (outcome.push) {
+      // A shortcut from outside the launcher has no previous screen to return to.
+      var directEntry = !root.opened
       root.show()
       launcher.popToRoot()
-      launcher.push(outcome.push)
+      launcher.push(Object.assign({}, outcome.push, { directEntry: directEntry }))
     } else if (outcome.close) {
       root.hide()
       if (outcome.hud) launcher.hud(outcome.hud)

@@ -234,7 +234,7 @@ monitor-input-cycle "$1" && echo "Switching display"
 | `Ctrl+Shift+K` | About the selected result |
 | `Super+V` / `Ctrl+V` / `Ctrl+Shift+V` / `Shift+Insert` | Paste text into the query (also accepts clipboard-history selections) |
 | `Super+Backspace` | Clear the query |
-| `Esc` / `Ctrl+[` / `Backspace` on an empty query | Back |
+| `Esc` / `Ctrl+[` / `Backspace` on an empty query | Back. `Esc` closes a view opened directly from outside the launcher, e.g. by a Clipboard History shortcut. |
 | `Shift+Esc` | Back to the root |
 | `Ctrl +` / `Ctrl −` / `Ctrl 0` | Zoom |
 

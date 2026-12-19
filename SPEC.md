@@ -264,7 +264,7 @@ Common to all DEs: logind (lock/suspend/hibernate/poweroff/reboot), PipeWire `wp
   - Keep the webview warm (hidden, not destroyed) so the window appears instantly.
 - **Hide** on focus loss, unless `keepMainWindowVisibleOnResignKey` (dev aid) is set or the view requests it.
   - **Pop to root** after `popToRootTimeout`, default **90 s**. Options: immediately, 5, 15, 30, 60, 90, 120 or 180 s.
-- **Escape:** `escapeKeyBehavior` = "Navigate back or close window" (default) or "Close window and pop to root".
+- **Escape:** `escapeKeyBehavior` = "Navigate back or close window" (default) or "Close window and pop to root". [D] A view opened directly while the launcher was hidden has no previous screen: Esc closes it. Shift+Esc still goes to root.
 - **Single instance:** D-Bus name `dev.<you>.<App>`. A second launch forwards its argv (`toggle`, `run <id>`, `<app>://…` deep link, `import file.rayconfig`) and exits.
 
 ### 5.2 Hotkeys and the Hyper key [O → D]
