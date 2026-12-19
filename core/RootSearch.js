@@ -68,6 +68,24 @@ var BUILTINS = [
     keywords: ["calculator", "calc", "math", "history", "conversions"],
     run: { push: { kind: "calculator-history", title: "Calculator History" } },
     rootSearch: { when: "always" }
+  },
+  {
+    id: "builtin:search-snippets",
+    title: "Search Snippets",
+    subtitle: "Snippets",
+    glyph: "\uf0ea",                     // nf-fa-paste
+    keywords: ["snippets", "snippet", "text", "templates", "manage"],
+    run: { push: { kind: "snippets", title: "Search Snippets" } },
+    rootSearch: { when: "always" }
+  },
+  {
+    id: "builtin:create-snippet",
+    title: "Create Snippet",
+    subtitle: "Snippets",
+    glyph: "\uf067",                     // nf-fa-plus
+    keywords: ["snippets", "snippet", "new", "add", "text"],
+    run: { push: { kind: "snippet-form", title: "Create Snippet", original: "", values: { name: "", text: "", keyword: "" }, step: 0 } },
+    rootSearch: { when: "always" }
   }
 ]
 
@@ -216,7 +234,8 @@ function decorate(candidate, ctx, deps) {
   for (var k in candidate) out[k] = candidate[k]
   var settings = (ctx.commands && ctx.commands[candidate.id]) || {}
   var visits = (ctx.frecency && ctx.frecency[candidate.id]) || null
-  out.alias = settings.alias ? String(settings.alias).toLowerCase() : ""
+  // A snippet's keyword stands in for an alias the user hasn't set.
+  out.alias = settings.alias ? String(settings.alias).toLowerCase() : (candidate.keyword ? String(candidate.keyword) : "")
   out.favoriteOrder = typeof settings.favoriteOrder === "number" ? settings.favoriteOrder : null
   out.frecency = visits ? deps.Frecency.score(visits.anchor, ctx.nowMs / 1000) : 1
   out.openedAt = visits ? visits.openedAt : null
@@ -389,6 +408,7 @@ function actionsFor(candidate) {
     case "omarchy-link": primary = { id: "open", title: "Open Menu", icon: "" }; break
     case "fallback": primary = { id: "open", title: candidate.title, icon: "" }; break
     case "script": primary = { id: "open", title: "Run Script", icon: "\uf120" }; break
+    case "snippet": primary = { id: "open", title: "Paste Snippet", icon: "\uf0ea" }; break
     default: primary = { id: "open", title: "Open Command", icon: "" }
   }
   primary.shortcut = "↵"
@@ -398,6 +418,11 @@ function actionsFor(candidate) {
   if (candidate.kind && candidate.kind.indexOf("omarchy-") === 0)
     list.push({ id: "open-in-omarchy-menu", title: "Open in Omarchy Menu", shortcut: "Ctrl ↵", section: "primary", icon: "" })
   if (candidate.kind === "fallback") return list
+  if (candidate.kind === "snippet") {
+    list.push({ id: "copy-snippet", title: "Copy to Clipboard", shortcut: "Ctrl ↵", section: "primary", icon: "" })
+    list.push({ id: "edit-snippet", title: "Edit Snippet", shortcut: "Ctrl E", section: "snippet", icon: "" })
+    list.push({ id: "delete-snippet", title: "Delete Snippet", shortcut: "Ctrl D", section: "snippet", icon: "" })
+  }
 
   if (candidate.kind === "app") list.push({ id: "open-new", title: "Open New Window", shortcut: "Shift ↵", section: "primary", icon: "" })
   if (candidate.kind === "app") list.push({ id: "copy-id", title: "Copy Desktop ID", shortcut: "Ctrl Shift C", section: "copy", icon: "" })
@@ -411,7 +436,7 @@ function actionsFor(candidate) {
     list.push({ id: "favorite-down", title: "Move Down in Favorites", shortcut: "Ctrl Alt ↓", section: "favorites", icon: "" })
   }
   list.push({ id: "set-alias", title: candidate.alias ? "Change Alias" : "Set Alias", shortcut: "", section: "configure", icon: "" })
-  if (candidate.alias) list.push({ id: "remove-alias", title: "Remove Alias", shortcut: "", section: "configure", icon: "" })
+  if (candidate.alias && candidate.alias !== candidate.keyword) list.push({ id: "remove-alias", title: "Remove Alias", shortcut: "", section: "configure", icon: "" })
   if (candidate.frecency > 1) list.push({ id: "reset-ranking", title: "Reset Ranking", shortcut: "", section: "configure", icon: "" })
   list.push({ id: "disable", title: "Disable Command", shortcut: "Alt Shift D", section: "delete", icon: "" })
   return list
@@ -494,6 +519,7 @@ function aboutFor(c, nowMs) {
   if (c.kind === "omarchy-action") add("Command", c.action)
   if (c.kind === "omarchy-link") add("Opens", c.target)
   if (c.kind === "script") { add("Script", c.script.path); add("Mode", c.script.mode) }
+  if (c.kind === "snippet") { add("Text", c.snippet.text); add("Keyword", c.snippet.keyword) }
   add("URL", c.url || (c.run && c.run.url))
   add("Arguments", (c.arguments || []).map(function(a) { return a.name + (a.required ? "" : " (optional)") }).join(", "))
   add("Keywords", (c.keywords || []).join(", "))

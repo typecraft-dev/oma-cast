@@ -11,6 +11,7 @@ import "../core/Rows.js" as Rows
 import "../core/Emoji.js" as Emoji
 import "../core/ClipboardHistory.js" as ClipboardHistory
 import "../core/ScriptCommands.js" as ScriptCommands
+import "../core/Snippets.js" as Snippets
 
 // Omarchy 4.0.x dropped qs.Ui.OverlayWindow; this is the same full-screen
 // overlay layer the shell's own emoji picker uses.
@@ -139,7 +140,11 @@ PanelWindow {
   property string clipboardFilter: "all"
   readonly property bool clipboardView: window.view.kind === "clipboard"
   // List on the left, DetailPane on the right.
-  readonly property bool splitView: window.clipboardView || window.view.kind === "theme"
+  readonly property bool splitView: window.clipboardView || window.view.kind === "theme" || window.view.kind === "snippets"
+  // Views whose search field edits a value instead of filtering a list.
+  readonly property bool formView: window.view.kind === "snippet-form"
+  readonly property bool editorView: window.view.kind === "alias" || window.formView
+  readonly property var formField: window.formView ? Snippets.FORM_FIELDS[window.view.step || 0] : null
   // The dropdown: Clipboard History's types, or the root's (config rootFilter).
   readonly property bool hasFilter: window.clipboardView || (window.atRoot && window.backend.config.rootFilter)
   readonly property var filterOptions: window.clipboardView ? ClipboardHistory.FILTERS : RootSearch.FILTERS
@@ -167,6 +172,8 @@ PanelWindow {
   readonly property bool atRoot: window.stack.length === 1
   readonly property bool compact: window.general.windowMode === "compact" && window.atRoot && !window.query
   readonly property string placeholder: window.view.kind === "alias" ? "Type an alias, then press ↵"
+    : window.formView ? window.formField.placeholder
+    : window.view.kind === "snippets" ? "Search snippets…"
     : window.view.kind === "menu" ? "Search " + window.view.title + "…"
     : window.view.kind === "calculator-history" ? "Search calculations…"
     : window.clipboardView ? "Type to filter entries…"
@@ -192,7 +199,8 @@ PanelWindow {
   readonly property var clipboardDetail: {
     window.clipboardRevision
     if (!window.splitView || !window.selectedRow) return null
-    var r = window.backend.callSync(window.clipboardView ? "clipboard.getDetail" : "themes.getDetail", { id: window.selectedRow.itemId })
+    var method = window.clipboardView ? "clipboard.getDetail" : window.view.kind === "snippets" ? "snippets.getDetail" : "themes.getDetail"
+    var r = window.backend.callSync(method, { id: window.selectedRow.itemId })
     return r.ok ? r.data : null
   }
 
@@ -315,8 +323,38 @@ PanelWindow {
     saved[saved.length - 1] = Object.assign({}, window.view, { query: window.query, selectedIndex: window.selectedIndex })
     window.stack = saved.concat([next])
     if (next.kind === "clipboard") window.clipboardFilter = "all"
-    window.query = next.kind === "alias" ? (next.value || "") : ""
+    window.query = next.kind === "alias" ? (next.value || "")
+      : next.kind === "snippet-form" ? String(next.values[Snippets.FORM_FIELDS[next.step || 0].name] || "") : ""
     window.rebuild(true)
+  }
+
+  // Create/Edit Snippet: the search field edits one field at a time; Tab and
+  // ↵ move on, ↵ on the last field saves.
+  function formValues() {
+    var values = Object.assign({}, window.view.values)
+    values[window.formField.name] = window.query
+    return values
+  }
+
+  function setFormStep(step) {
+    var count = Snippets.FORM_FIELDS.length
+    var next = Object.assign({}, window.view, { values: window.formValues(), step: (step + count) % count })
+    var stack = window.stack.slice()
+    stack[stack.length - 1] = next
+    window.stack = stack
+    window.query = String(next.values[Snippets.FORM_FIELDS[next.step].name] || "")
+  }
+
+  function saveForm() {
+    var values = window.formValues()
+    if (!String(values.name).trim()) { window.setFormStep(0); window.showToast("failure", "A snippet needs a name"); return }
+    if (!String(values.text)) { window.setFormStep(1); window.showToast("failure", "A snippet needs text"); return }
+    var r = window.backend.callSync("snippets.create", Object.assign({}, values, { original: window.view.original || "" }))
+    if (!r.ok) { window.showToast("failure", r.error); return }
+    var title = window.view.original ? "Snippet saved" : "Snippet created"
+    window.pop()
+    window.showToast("success", title)
+    window.rebuild(false)
   }
 
   function pop() {
@@ -344,7 +382,7 @@ PanelWindow {
     pointerGate.reset()
     var keepId = !resetSelection && window.selectedRow ? window.selectedRow.itemId : ""
     window.searchPending = false
-    if (window.view.kind === "alias") { Rows.update(rows, []); window.select(-1); return }
+    if (window.editorView) { Rows.update(rows, []); window.select(-1); return }
     window.searchPending = true
     var revision = window.backend.candidatesRevision
     window.backend.searchAsync({ query: window.query, view: window.view, filter: window.activeFilter }, function(result) {
@@ -505,7 +543,7 @@ PanelWindow {
 
   function actionsForSelected() {
     if (window.searchPending || !window.selectedRow) return []
-    var r = window.backend.callSync("rootSearch.getActions", { id: window.selectedRow.itemId })
+    var r = window.backend.callSync("rootSearch.getActions", { id: window.selectedRow.itemId, view: window.view.kind })
     return r.ok ? r.data : []
   }
 
@@ -706,7 +744,7 @@ PanelWindow {
       values[name] = (values[name] || "") + text
       window.argValues = values
     } else {
-      if (window.view.kind === "alias") text = text.replace(/\s/g, "")
+      if (window.view.kind === "alias" || (window.formView && window.formField.name === "keyword")) text = text.replace(/\s/g, "")
       window.setQuery(window.query + text)
     }
   }
@@ -747,7 +785,7 @@ PanelWindow {
       window.popToRoot()
       return
     }
-    if (window.query && window.view.kind !== "alias") window.setQuery("")
+    if (window.query && !window.editorView) window.setQuery("")
     else if (!window.atRoot) window.pop()
     else window.dismissRequested()
   }
@@ -829,6 +867,15 @@ PanelWindow {
     if (window.view.kind === "alias") {
       if (enter) { window.saveAlias(); return true }
       if (key === Qt.Key_Space) return true
+    } else if (window.formView) {
+      var last = (window.view.step || 0) === Snippets.FORM_FIELDS.length - 1
+      if (enter && (ctrl || last)) { window.saveForm(); return true }
+      if (enter || (key === Qt.Key_Tab && !shift)) { window.setFormStep((window.view.step || 0) + 1); return true }
+      if (key === Qt.Key_Backtab || (key === Qt.Key_Tab && shift)) { window.setFormStep((window.view.step || 0) - 1); return true }
+      if (key === Qt.Key_Up || key === Qt.Key_Down) { window.setFormStep((window.view.step || 0) + (key === Qt.Key_Up ? -1 : 1)); return true }
+      if (key === Qt.Key_Space && window.formField.name === "keyword") return true
+      // Backspace on an empty field must not leave the form.
+      if (key === Qt.Key_Backspace && !window.query) return true
     } else {
       if (ctrl && shift && key === Qt.Key_K) { window.toggleAbout(); return true }
       if (window.isActionPanelKey(ctrl, alt, shift, key)) { window.toggleActionPanel(); return true }
@@ -836,6 +883,11 @@ PanelWindow {
       if (ctrl && !shift && key === Qt.Key_T) { window.toggleToastPanel(); return true }
       // Shift+Enter opens a new window for apps; Enter focuses an open one.
       if (enter && shift && !ctrl && !alt && window.performIfOffered(["open-new"])) return true
+      // Search Snippets with nothing in it: ↵ or Ctrl+Shift+N creates one.
+      if (window.view.kind === "snippets" && ((enter && rows.count === 0) || (ctrl && shift && key === Qt.Key_N))) { window.push(Snippets.formView(null)); return true }
+      if (ctrl && shift && key === Qt.Key_N && window.performIfOffered(["create-snippet"])) return true
+      if (ctrl && shift && key === Qt.Key_S) { window.performIfOffered(["save-as-snippet"]); return true }
+      if (ctrl && !shift && key === Qt.Key_E) { window.performIfOffered(["edit-snippet"]); return true }
       if (enter && ctrl && shift) { window.performNth(2); return true }
       if (enter && ctrl) { window.performNth(1); return true }
       if (enter) { window.performNth(0); return true }
@@ -862,7 +914,7 @@ PanelWindow {
       if (ctrl && shift && key === Qt.Key_F) { window.performIfOffered(["favorite-add", "favorite-remove"]); return true }
       if (ctrl && shift && key === Qt.Key_C) { window.performIfOffered(["copy-command", "copy-id", "copy-question-answer", "copy-name"]); return true }
       if (ctrl && shift && key === Qt.Key_D) { window.performIfOffered(["delete-all-entries", "clear-recent"]); return true }
-      if (ctrl && key === Qt.Key_D) { window.performIfOffered(["delete-entry", "remove-recent"]); return true }
+      if (ctrl && key === Qt.Key_D) { window.performIfOffered(["delete-entry", "remove-recent", "delete-snippet"]); return true }
       if (alt && shift && key === Qt.Key_D) { window.performIfOffered(["disable"]); return true }
       if (ctrl && key >= Qt.Key_1 && key <= Qt.Key_9) {
         var target = window.nthItem(key - Qt.Key_0)
@@ -1013,7 +1065,7 @@ PanelWindow {
 
       Row {
         id: pills
-        visible: window.argDefs.length > 0 && window.view.kind !== "alias"
+        visible: window.argDefs.length > 0 && !window.editorView
         x: queryText.x + (window.query ? queryText.width : 0) + window.px(10)
         anchors.verticalCenter: parent.verticalCenter
         spacing: window.px(6)
@@ -1154,7 +1206,7 @@ PanelWindow {
         width: window.splitView ? Math.round(parent.width * 0.4) : parent.width
         anchors.topMargin: window.px(4)
         anchors.bottomMargin: window.px(4)
-        visible: window.view.kind !== "alias"
+        visible: !window.editorView
         clip: true
         model: rows
         reuseItems: true
@@ -1188,14 +1240,88 @@ PanelWindow {
         zoom: window.zoom
       }
 
+      // Create/Edit Snippet: every field, the one being typed in the search
+      // field highlighted. Click a field to edit it.
+      Column {
+        visible: window.formView
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: window.px(16)
+        spacing: window.px(8)
+
+        Repeater {
+          model: window.formView ? Snippets.FORM_FIELDS : []
+
+          Rectangle {
+            id: field
+            required property var modelData
+            required property int index
+            readonly property bool active: (window.view.step || 0) === index
+            readonly property string value: field.active ? window.query : String(window.view.values[modelData.name] || "")
+            width: parent.width
+            height: field.modelData.name === "text" ? window.px(96) : window.px(44)
+            radius: Style.cornerRadius
+            color: Util.alpha(window.look.foreground, field.active ? 0.08 : 0.03)
+            border.width: 1
+            border.color: field.active ? window.look.accent : Util.alpha(window.look.foreground, 0.12)
+
+            Text {
+              id: fieldLabel
+              x: window.px(14)
+              y: window.px(13)
+              width: window.px(80)
+              textFormat: Text.PlainText
+              text: field.modelData.label + (field.modelData.name === "keyword" ? "" : " *")
+              color: field.active ? window.look.accent : window.look.foreground
+              opacity: field.active ? 1 : 0.6
+              font.family: window.look.fontFamily
+              font.pixelSize: Math.round(Style.font.bodySmall * window.zoom)
+            }
+            Text {
+              anchors.left: fieldLabel.right
+              anchors.right: parent.right
+              anchors.rightMargin: window.px(14)
+              y: window.px(13)
+              height: parent.height - window.px(20)
+              textFormat: Text.PlainText
+              text: field.value || (field.modelData.name === "keyword" ? "optional" : "")
+              opacity: field.value ? 1 : 0.35
+              color: window.look.foreground
+              wrapMode: field.modelData.name === "text" ? Text.WrapAnywhere : Text.NoWrap
+              elide: Text.ElideRight
+              font.family: window.look.fontFamily
+              font.pixelSize: Math.round(Style.font.bodySmall * window.zoom)
+            }
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: { window.setFormStep(field.index); keyCatcher.forceActiveFocus() }
+            }
+          }
+        }
+
+        Text {
+          width: parent.width
+          textFormat: Text.PlainText
+          text: "Type in the search field. ↵ or Tab moves to the next field, Ctrl ↵ saves, Esc cancels. "
+            + "{date}, {time}, {datetime} and {uuid} in the text are filled in when pasted."
+          wrapMode: Text.WordWrap
+          color: window.look.foreground
+          opacity: 0.5
+          font.family: window.look.fontFamily
+          font.pixelSize: Math.round(Style.font.bodySmall * window.zoom)
+        }
+      }
+
       Column {
         anchors.centerIn: parent
         spacing: window.px(8)
-        visible: window.view.kind === "alias" || rows.count === 0
+        visible: window.view.kind === "alias" || (rows.count === 0 && !window.formView)
 
         Logo {
           anchors.horizontalCenter: parent.horizontalCenter
-          visible: window.view.kind !== "alias"
+          visible: !window.editorView
           size: window.crispLogoSize(window.px(30))
         }
         Text {
@@ -1212,6 +1338,7 @@ PanelWindow {
           textFormat: Text.PlainText
           text: window.view.kind === "alias" ? window.view.title
             : window.view.kind === "calculator-history" && !window.query ? "No Calculations Yet"
+            : window.view.kind === "snippets" && !window.query ? "No Snippets Yet"
             : window.clipboardView && !window.query && window.clipboardFilter === "all" ? "No Clipboard Entries"
             : (window.backend.ready ? "No results" : "Loading…")
           color: window.look.foreground
@@ -1223,6 +1350,7 @@ PanelWindow {
           textFormat: Text.PlainText
           text: window.view.kind === "alias" ? "Typing the alias exactly in the root search puts this command on top. Leave it empty to remove it."
             : window.view.kind === "calculator-history" && !window.query ? "Type a calculation in the root search, then copy or paste the answer."
+            : window.view.kind === "snippets" ? "Press ↵ to create one."
             : window.clipboardView && !window.query && window.clipboardFilter === "all"
               ? (window.backend.config.clipboardHistory ? "Copy something and it shows up here." : "Recording is off: clipboardHistory is false in config.json.") : ""
           visible: text.length > 0
@@ -1307,6 +1435,8 @@ PanelWindow {
           window.selectedRow
           window.backend.storeRevision
           if (window.view.kind === "alias") return { title: "Save Alias", shortcut: "↵" }
+          if (window.formView) return (window.view.step || 0) === Snippets.FORM_FIELDS.length - 1
+            ? { title: "Save Snippet", shortcut: "↵" } : { title: "Next Field", shortcut: "↵" }
           var list = window.actionsForSelected()
           return list.length ? list[0] : null
         }
@@ -1333,14 +1463,14 @@ PanelWindow {
           zoom: window.zoom
         }
         Rectangle {
-          visible: window.view.kind !== "alias"
+          visible: !window.editorView
           anchors.verticalCenter: parent.verticalCenter
           width: 1
           height: window.px(14)
           color: Util.alpha(window.look.foreground, 0.2)
         }
         Text {
-          visible: window.view.kind !== "alias"
+          visible: !window.editorView
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: "Actions"
@@ -1350,7 +1480,7 @@ PanelWindow {
           font.pixelSize: Math.round(Style.font.bodySmall * window.zoom)
         }
         KeyHint {
-          visible: window.view.kind !== "alias"
+          visible: !window.editorView
           anchors.verticalCenter: parent.verticalCenter
           keys: window.actionPanelKeys
           color: window.look.foreground

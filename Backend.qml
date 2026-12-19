@@ -17,6 +17,7 @@ import "core/ClipboardHistory.js" as ClipboardHistory
 import "core/Themes.js" as Themes
 import "core/Emoji.js" as Emoji
 import "core/ScriptCommands.js" as ScriptCommands
+import "core/Snippets.js" as Snippets
 import "services"
 
 Item {
@@ -122,6 +123,7 @@ Item {
     RootSearch.BUILTINS.forEach(function(d) { (d.supersedes || []).forEach(function(id) { superseded[id] = true }) })
     next = next.filter(function(c) { return !superseded[c.id] })
     for (var s = 0; s < scriptSource.commands.length; s++) next.push(ScriptCommands.candidate(scriptSource.commands[s]))
+    for (var n = 0; n < backend.snippets.length; n++) next.push(Snippets.candidate(backend.snippets[n]))
     var byId = ({})
     for (var j = 0; j < next.length; j++) byId[next[j].id] = next[j]
     var entries = FleaSearch.entries(next, Ranker.transliterate)
@@ -401,6 +403,8 @@ Item {
       case "copy":
         backend.writeClipboardEntry(e, false)
         return { close: true, hud: "Copied to Clipboard" }
+      case "save-as-snippet":
+        return { push: Snippets.formView(null, { text: e.text }) }
       case "open-link":
         var files = ClipboardHistory.filePaths(e.text)
         var target = files.length ? files[0] : String(e.text || "").trim()
@@ -416,6 +420,43 @@ Item {
         return { toast: { style: "success", title: "Entry deleted" } }
     }
     throw new Error("Unknown action " + action)
+  }
+
+  // --------------------------------------------------------------- snippets
+
+  // From ~/.config/omacast/snippets.json (core/Snippets.js), watched.
+  property var snippets: []
+  property string snippetsText: ""
+  property bool snippetsWritable: false
+  readonly property string snippetsFile: backend.paths.config + "/snippets.json"
+
+  function loadSnippets(text) {
+    backend.snippetsText = text
+    var r = Snippets.parse(text)
+    backend.snippetsWritable = !r.error
+    if (r.error) backend.log("warning", "snippets", backend.snippetsFile + " " + r.error)
+    if (JSON.stringify(r.snippets) === JSON.stringify(backend.snippets)) return
+    backend.snippets = r.snippets
+    rebuildTimer.restart()
+  }
+
+  function writeSnippets(text) {
+    if (!backend.snippetsWritable) throw new Error("Cannot read snippets.json")
+    snippetsView.setText(text)
+    if (!backend.snippetsWritable) throw new Error("Cannot save snippets.json")
+    backend.loadSnippets(text)
+  }
+
+  function snippetAction(action, candidate, query) {
+    var text = Snippets.expand(candidate.snippet.text, { now: new Date() })
+    // Searches within snippet bodies do not belong in root search history.
+    backend.recordVisit(candidate.id, "")
+    if (action === "copy-snippet") {
+      clipboard.copy(text)
+      return { close: true, hud: "Copied to Clipboard" }
+    }
+    clipboard.paste(text)
+    return { close: true }
   }
 
   // ----------------------------------------------------------------- themes
@@ -522,6 +563,8 @@ Item {
         case "fallback":
           Util.execArgv(["omarchy-launch-browser", RootSearch.fallbackUrl(candidate, query)])
           return { close: true }
+        case "snippet":
+          return backend.snippetAction("open", candidate, query)
         case "script":
           var script = candidate.script
           var args = ScriptCommands.argv(script, (data && data.arguments) || {})
@@ -540,6 +583,20 @@ Item {
     }
 
     switch (action) {
+      case "copy-snippet":
+        return backend.snippetAction(action, candidate, query)
+      case "edit-snippet":
+        return { push: Snippets.formView(candidate.snippet) }
+      case "create-snippet":
+        return { push: Snippets.formView(null) }
+      case "open-snippets-file":
+        Util.execArgv(["omarchy-launch-editor", backend.snippetsFile])
+        return { close: true }
+      case "delete-snippet":
+        if (!(data && data.confirmed))
+          return { confirm: { title: "Delete Snippet", message: "Delete “" + candidate.title + "”? This can't be undone.", primary: "Delete", destructive: true } }
+        backend.writeSnippets(Snippets.withoutSnippet(backend.snippetsText, candidate.snippet.id))
+        return { toast: { style: "success", title: "Snippet deleted" } }
       case "open-new":
         backend.recordVisit(id, query)
         backend.launchApp(candidate)
@@ -669,6 +726,7 @@ Item {
           sections = Themes.sections(themeSource.themes, themeSource.current, query)
         else if (view && view.kind === "clipboard") sections = ClipboardHistory.sections(backend.clipboardEntries(), query, String(data && data.filter || "all"), ctx.nowMs)
         else if (view && view.kind === "emoji") sections = Emoji.sections(backend.emoji.list, query, Object.assign(backend.emojiState(), { fleaHits: data.fleaHits || null }))
+        else if (view && view.kind === "snippets") sections = Snippets.sections(backend.snippets, query)
         else if (view && view.kind === "calculator-history") sections = RootSearch.historySections(calculatorStore.doc.history, query, ctx.nowMs, Calculator.filterHistory)
         else {
           ctx.filter = String(data && data.filter || "all")
@@ -693,9 +751,13 @@ Item {
           var clip = backend.clipboardEntry(rowId)
           if (!clip) throw new Error("No such clipboard entry")
           var app = backend.activeApp()
-          return ClipboardHistory.actionsFor(clip, app ? app.name : "")
+          var clipActions = ClipboardHistory.actionsFor(clip, app ? app.name : "")
+          if (clip.type === "text" && !clip.path && clip.text && clip.mime !== "text/uri-list")
+            clipActions.splice(2, 0, { id: "save-as-snippet", title: "Save as Snippet", shortcut: "Ctrl Shift S", section: "primary", icon: "" })
+          return clipActions
         }
         if (rowId.indexOf("emoji:") === 0) return Emoji.actionsFor(backend.emojiCandidate(rowId).candidate, backend.emojiState().tone)
+        if (rowId.indexOf("snippet:") === 0 && data.view === "snippets") return Snippets.actionsFor()
         var candidate = backend.decorated(rowId)
         if (!candidate) {
           var fallback = RootSearch.FALLBACKS.filter(function(f) { return f.id === data.id })[0]
@@ -828,6 +890,35 @@ Item {
       unpin: function(data) { return backend.clipboardAction("unpin", String(data && data.id || ""), true) },
       "delete": function(data) { return backend.clipboardAction("delete-entry", String(data && data.id || ""), true) },
       deleteAll: function() { return backend.clipboardAction("delete-all-entries", "", true) }
+    })
+
+    // Names from Raycast's snippets namespace (ref 02 §2) [D]: create adds or
+    // replaces (same name) an entry in snippets.json.
+    Rpc.register(backend.registry, "snippets", {
+      getAll: function() { return backend.snippets },
+      getDetail: function(data) {
+        var id = String(data && data.id || "").replace(/^snippet:/, "")
+        var found = backend.snippets.filter(function(x) { return x.id === id })[0]
+        return found ? Snippets.detail(found) : null
+      },
+      create: function(data) {
+        backend.writeSnippets(Snippets.withSnippet(backend.snippetsText, data || {}))
+        return backend.snippets
+      },
+      "delete": function(data) {
+        backend.writeSnippets(Snippets.withoutSnippet(backend.snippetsText, String(data && data.id || "").replace(/^snippet:/, "")))
+        return backend.snippets
+      },
+      paste: function(data) {
+        var c = backend.decorated("snippet:" + String(data && data.id || "").replace(/^snippet:/, ""))
+        if (!c) throw new Error("No such snippet")
+        return backend.snippetAction("open", c, "")
+      },
+      copy: function(data) {
+        var c = backend.decorated("snippet:" + String(data && data.id || "").replace(/^snippet:/, ""))
+        if (!c) throw new Error("No such snippet")
+        return backend.snippetAction("copy-snippet", c, "")
+      }
     })
 
     Rpc.register(backend.registry, "themes", {
@@ -1003,6 +1094,22 @@ Item {
   Connections { target: frecencyStore; function onChanged() { backend.storeRevision++ } }
   Connections { target: calculatorStore; function onChanged() { backend.storeRevision++ } }
   Connections { target: emojiStore; function onChanged() { backend.storeRevision++ } }
+
+  FileView {
+    id: snippetsView
+    path: backend.directoriesReady ? backend.snippetsFile : ""
+    watchChanges: true
+    printErrors: false
+    atomicWrites: true
+    onFileChanged: reload()
+    blockWrites: true
+    onLoaded: backend.loadSnippets(text())
+    onLoadFailed: function(error) {
+      if (error === FileViewError.FileNotFound) backend.loadSnippets("")
+      else backend.snippetsWritable = false
+    }
+    onSaveFailed: function(error) { backend.snippetsWritable = false }
+  }
 
   FileView {
     path: backend.directoriesReady ? backend.paths.configFile : ""

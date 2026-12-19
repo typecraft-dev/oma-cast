@@ -161,6 +161,18 @@ Pressing the binding again closes it.
 - Copies from password managers are never recorded: anything marked sensitive, plus the apps in `"clipboardDisabledApplications"` (Wayland app ids; KeePassXC, Bitwarden, 1Password and Seahorse by default). `"clipboardHistory": false` stops recording.
 - The history is in `~/.local/share/omacast/db/clipboard.json`, and images and long text are in `~/.local/share/omacast/clipboard/`, both readable only by you.
 
+## Snippets
+
+Open **Create Snippet** or use **Save as Snippet** (`Ctrl+Shift+S`) on a text entry in Clipboard History.
+Enter a name, text and optional keyword. `Tab` moves between fields and `Ctrl+Enter` saves. Saving under
+an existing name replaces that snippet. Use `{date}`, `{time}`, `{datetime}` or `{uuid}` as placeholders.
+
+Find snippets by name or keyword in root search. **Search Snippets** also matches the contents and shows
+previews. `Enter` pastes, `Ctrl+Enter` copies, `Ctrl+E` edits and `Ctrl+D` asks before deleting.
+
+Snippets are plain text in `~/.config/omacast/snippets.json`, not a password vault. Paste uses the
+clipboard. Keywords only work inside the launcher; there is no background typing monitor.
+
 ## Emoji & Symbols
 
 Search **Search Emoji & Symbols**, or bind it directly:
@@ -349,6 +361,7 @@ Done:
 - [x] Emoji & Symbols
 - [x] Switch Theme
 - [x] Script Commands (arguments, confirmation)
+- [x] Snippets: Search Snippets, Create Snippet, Save as Snippet from Clipboard History
 
 Next:
 
@@ -359,7 +372,7 @@ Next:
 Later:
 
 - [ ] Quicklinks
-- [ ] Snippets and text expansion
+- [ ] Snippet text expansion while typing in other apps
 - [ ] Running Raycast extensions built from the open-source [`raycast/extensions`](https://github.com/raycast/extensions) repo
 - [ ] Window management and a window switcher
 - [ ] File search
