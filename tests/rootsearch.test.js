@@ -40,6 +40,18 @@ function ctx(extra) {
 const titles = (section) => section.rows.map((r) => r.candidate.title)
 const results = (query, c) => RS.rootSections(candidates(), query, c || ctx(), deps)
 
+test("hidden menus keep their root, favorites and browsable children", () => {
+  const c = ctx({ hiddenMenus: ["trigger", "system"], commands: { "omarchy:system.lock": { favoriteOrder: 0 } } })
+  const ids = (sections) => sections.flatMap(s => s.rows.map(r => r.candidate.id))
+  const root = ids(results("", c))
+  assert.ok(root.includes("omarchy:trigger"))
+  assert.ok(root.includes("omarchy:system.lock"))
+  assert.ok(!root.includes("omarchy:trigger.toggle"))
+  assert.ok(!ids(results("nightlight", c)).includes("omarchy:trigger.toggle.nightlight"))
+  assert.ok(ids(RS.submenuSections(candidates(), "trigger", "night", c, deps)).includes("omarchy:trigger.toggle.nightlight"))
+  assert.ok(ids(results("nightlight", ctx({ hiddenMenus: ["trig"] }))).includes("omarchy:trigger.toggle.nightlight"))
+})
+
 test("fir finds Firefox first (Phase 1 accept)", () => {
   const sections = results("fir")
   assert.equal(sections[0].id, "results")

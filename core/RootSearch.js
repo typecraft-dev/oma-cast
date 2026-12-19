@@ -305,13 +305,27 @@ function passesFilter(candidate, filter) {
   return (candidate.type === "application") === (filter === "applications")
 }
 
+// config.json rootSearchHiddenMenus: everything under these Omarchy menus is
+// reached by opening the menu, not from root search. The menu itself stays.
+function hiddenFromRoot(candidate, ctx) {
+  var menus = ctx.hiddenMenus
+  if (!Array.isArray(menus) || !menus.length || String(candidate.kind).indexOf("omarchy-") !== 0) return false
+  var id = String(candidate.menuId || "")
+  for (var i = 0; i < menus.length; i++) {
+    if (id.indexOf(menus[i] + ".") === 0) return true
+  }
+  return false
+}
+
 function rootSections(candidates, query, ctx, deps) {
   var q = String(query || "").trim()
   var filtered = ctx.filter && ctx.filter !== "all"
   var decorated = []
   for (var i = 0; i < candidates.length; i++) {
     if (!isEnabled(candidates[i], ctx) || !passesFilter(candidates[i], ctx.filter)) continue
-    decorated.push(decorate(candidates[i], ctx, deps))
+    var d = decorate(candidates[i], ctx, deps)
+    if (d.favoriteOrder === null && hiddenFromRoot(d, ctx)) continue
+    decorated.push(d)
   }
   var opts = rankOptions(ctx)
 
