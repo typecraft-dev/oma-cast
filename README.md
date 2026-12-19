@@ -114,8 +114,9 @@ web searches at the end. `Ctrl+P` filters the root to All, Applications or Comma
   **Omarchy Menu** opens the whole menu.
 - **Web search.** **Search Google** and **Search DuckDuckGo** (alias `ddg`) take a query in an argument pill:
   `Tab` into it, type, `↵`.
-- **Confirmations.** Shut Down, Restart, Log Out and Delete All Entries ask first (`↵` confirms, `Esc`
-  cancels).
+- **Confirmations.** Shut Down, Restart (including Tiny and BIOS), Log Out, Suspend and Hibernate
+  require `Ctrl+↵` or a click to confirm, even from `omacast run`. `Esc` cancels.
+  Delete All Entries still uses `↵` to confirm.
 - **Feedback.** Results show toasts in the footer (`Ctrl+T` opens their actions, such as Undo after disabling a
   command or Copy Error Message after a failure), and a HUD through Omarchy's OSD when the window closes.
 

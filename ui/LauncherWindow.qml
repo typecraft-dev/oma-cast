@@ -793,7 +793,7 @@ PanelWindow {
 
     if (window.alert) {
       if (key === Qt.Key_Escape) window.alert = null
-      else if (enter) window.confirmAlert()
+      else if (enter && !event.isAutoRepeat && (!window.alert.spec.requireCtrl || ctrl)) window.confirmAlert()
       return true
     }
     if (key === Qt.Key_Escape) { window.handleEscape(shift); return true }

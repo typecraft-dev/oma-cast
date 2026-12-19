@@ -458,11 +458,17 @@ function missingArgument(defs, values) {
 var CONFIRMATIONS = {
   "omarchy:system.shutdown": { title: "Shut Down", message: "Are you sure you want to shut down?", primary: "Shut Down" },
   "omarchy:system.reboot": { title: "Restart", message: "Are you sure you want to restart?", primary: "Restart" },
+  "omarchy:system.tiny": { title: "Reboot into Tiny", message: "Restart in Tiny mode? Sleep won’t lock the screen. Tiny stays enabled until you run omarchy system tiny off.", primary: "Reboot" },
+  "omarchy:system.firmware": { title: "Reboot to BIOS", message: "Restart into UEFI firmware setup?", primary: "Reboot" },
+  "omarchy:system.suspend": { title: "Suspend", message: "Put the computer to sleep?", primary: "Suspend" },
+  "omarchy:system.hibernate": { title: "Hibernate", message: "Hibernate the computer?", primary: "Hibernate" },
   "omarchy:system.logout": { title: "Log Out", message: "Are you sure you want to log out?", primary: "Log Out" }
 }
 
 function confirmationFor(id, action) {
-  var c = action === "open" ? CONFIRMATIONS[id] : null
+  if (action === "open" && CONFIRMATIONS[id])
+    return Object.assign({ destructive: true, requireCtrl: true }, CONFIRMATIONS[id])
+  var c = null
   if (action === "delete-all-entries") c = { title: "Delete All Entries", message: "This removes every calculation from Calculator History.", primary: "Delete All" }
   return c ? { title: c.title, message: c.message, primary: c.primary, destructive: true } : null
 }

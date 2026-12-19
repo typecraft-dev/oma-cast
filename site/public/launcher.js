@@ -939,7 +939,7 @@
       var spec = this.alert.spec
       html += '<div class="oc-scrim"><div class="oc-alert" role="alertdialog"><b>' + esc(spec.title) + "</b><p>" + esc(spec.message) + "</p>" +
         '<div><button type="button" class="oc-alert-cancel" tabindex="-1">Cancel <kbd>Esc</kbd></button>' +
-        '<button type="button" class="oc-alert-ok' + (spec.destructive ? " oc-danger" : "") + '" tabindex="-1">' + esc(spec.primary) + " <kbd>↵</kbd></button></div></div></div>"
+        '<button type="button" class="oc-alert-ok' + (spec.destructive ? " oc-danger" : "") + '" tabindex="-1">' + esc(spec.primary) + " <kbd>" + (spec.requireCtrl ? "Ctrl " : "") + "↵</kbd></button></div></div></div>"
     }
     this.el.layer.innerHTML = html
     if (p && this.interactive) $(".oc-panel-filter", this.el.layer).value = p.filter
@@ -1129,7 +1129,7 @@
 
     if (this.alert) {
       if (key === "Escape") { this.alert = null; this.renderLayer() }
-      else if (enter) this.confirmAlert()
+      else if (enter && !e.repeat && (!this.alert.spec.requireCtrl || ctrl)) this.confirmAlert()
       return true
     }
     if (key === "Escape") { this.handleEscape(shift); return true }
