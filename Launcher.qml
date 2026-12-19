@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import qs.Commons
 import "ui"
+import "core/RootSearch.js" as RootSearch
 
 Item {
   id: root
@@ -63,8 +64,16 @@ Item {
   }
 
   function run(commandId) {
-    // `omacast run` is explicit, so it skips the confirmation alert.
-    var r = backend.callSync("rootSearch.performAction", { id: commandId, action: "open", query: "", confirmed: true })
+    // Direct shortcuts must not bypass the power-action prompt.
+    var payload = { id: commandId, action: "open", query: "" }
+    var spec = RootSearch.confirmationFor(commandId, "open")
+    if (spec && spec.requireCtrl) {
+      root.show()
+      launcher.alert = { spec: spec, payload: payload }
+      return { ok: true, data: { confirm: spec } }
+    }
+    payload.confirmed = true
+    var r = backend.callSync("rootSearch.performAction", payload)
     if (!r.ok) return r
     var outcome = r.data || {}
     if (outcome.push) {

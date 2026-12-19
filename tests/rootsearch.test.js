@@ -154,6 +154,11 @@ test("the root filter narrows by type and drops calculator and fallbacks", () =>
 })
 
 test("power commands and delete-all ask for confirmation", () => {
+  for (const name of ["shutdown", "reboot", "tiny", "firmware", "logout", "suspend", "hibernate"]) {
+    const prompt = RS.confirmationFor("omarchy:system." + name, "open")
+    assert.equal(prompt.requireCtrl, true, name)
+    assert.equal(prompt.destructive, true, name)
+  }
   assert.equal(RS.confirmationFor("omarchy:system.shutdown", "open").primary, "Shut Down")
   assert.equal(RS.confirmationFor("omarchy:system.shutdown", "copy-command"), null)
   assert.equal(RS.confirmationFor("omarchy:system.lock", "open"), null)

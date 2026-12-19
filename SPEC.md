@@ -800,7 +800,7 @@ Repo layout [D]:
     - **Ctrl+T** opens the toast's actions. Failure toasts offer "Copy Error Message"; "Disable Command" offers "Undo".
     - **Ctrl+Shift+K** About panel: `rootSearch.getItemInfo` → `RootSearch.aboutFor`.
     - **Argument pills.** Builtins may declare `arguments` (`{name, placeholder, required}`). "Search Google" and "Search DuckDuckGo" are root commands with a `query` argument. Tab enters the pills, Shift+Tab / Backspace on an empty pill goes back, ↵ with an empty required argument focuses it.
-    - **Alerts.** `rootSearch.performAction` returns `{confirm}` for Shut Down / Restart / Log Out and Delete All Entries until called with `confirmed: true`. `omacast run` is explicit and skips it.
+    - **Alerts.** `rootSearch.performAction` returns `{confirm}` for Shut Down / Restart (including Tiny and BIOS) / Log Out / Suspend / Hibernate and Delete All Entries until called with `confirmed: true`. [D] Power and session actions require Ctrl+Enter or a click even from `omacast run`, so a repeated Enter cannot confirm them.
     - **Keystroke buffering: won't do.** A parked surface conflicts with Omarchy's remap-on-open design (note above).
   - **"fir" → Firefox:** on a list where another title starts with "Fire", the literal port ties at score 8 and the collator decides until Firefox has been launched once (`tests/ranker.test.js`).
 

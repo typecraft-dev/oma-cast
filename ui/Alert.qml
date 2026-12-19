@@ -24,7 +24,7 @@ Rectangle {
   Rectangle {
     id: box
     anchors.centerIn: parent
-    width: alert.px(320)
+    width: alert.px(alert.spec && alert.spec.requireCtrl ? 400 : 320)
     height: column.implicitHeight + alert.px(36)
     radius: Style.cornerRadius
     color: alert.look.background
@@ -75,7 +75,7 @@ Rectangle {
         Repeater {
           model: [
             { primary: false, title: "Cancel", key: "Esc" },
-            { primary: true, title: alert.spec ? alert.spec.primary : "OK", key: "↵" }
+            { primary: true, title: alert.spec ? alert.spec.primary : "OK", key: alert.spec && alert.spec.requireCtrl ? "Ctrl ↵" : "↵" }
           ]
 
           Rectangle {
