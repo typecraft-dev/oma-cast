@@ -77,6 +77,7 @@ var BUILTINS = [
     keywords: ["screenshot", "screenshots", "screen shot", "screen shots", "capture", "captures", "snip", "recent screenshots"],
     alternateTitles: ["Screenshots"],
     boostedTerms: ["scr", "scre", "scree", "screen"],
+    pinPrefixes: ["scr", "screen"],
     sortHeuristic: -1,
     run: { push: { kind: "screenshots", title: "Screenshots" } },
     rootSearch: { when: "always" }
@@ -195,6 +196,7 @@ function builtinCandidate(def) {
     keywords: def.keywords || [],
     alternateTitles: def.alternateTitles || [],
     boostedTerms: def.boostedTerms || [],
+    pinPrefixes: def.pinPrefixes || [],
     typeLabel: "Command",
     glyph: def.glyph || "",
     glyphFont: def.glyph ? "" : "omarchy",
@@ -245,6 +247,20 @@ function isEnabled(candidate, ctx) {
 
 function rankOptions(ctx) {
   return { sensitivity: ctx.sensitivity || "medium", nowMs: ctx.nowMs, fleaHits: ctx.fleaHits || null }
+}
+
+// Pins a command first while the query matches one of its short prefixes.
+// Longer phrases and unrelated one-letter queries are left to normal ranking;
+// a user's history must not hide a built-in shortcut for its own name.
+function pinPriorityFor(candidate, query) {
+  var prefixes = candidate.pinPrefixes
+  var q = String(query || "").trim().toLowerCase()
+  if (!Array.isArray(prefixes) || prefixes.length === 0 || q.length < 3 || q.indexOf(" ") >= 0) return null
+  for (var i = 0; i < prefixes.length; i++) {
+    var prefix = String(prefixes[i] || "").toLowerCase()
+    if (prefix && (prefix.indexOf(q) === 0 || q.indexOf(prefix) === 0)) return 0
+  }
+  return null
 }
 
 function fallbackRows(query) {
@@ -325,7 +341,9 @@ function rootSections(candidates, query, ctx, deps) {
   var decorated = []
   for (var i = 0; i < candidates.length; i++) {
     if (!isEnabled(candidates[i], ctx) || !passesFilter(candidates[i], ctx.filter)) continue
-    decorated.push(decorate(candidates[i], ctx, deps))
+    var decoratedCandidate = decorate(candidates[i], ctx, deps)
+    if (pinPriorityFor(decoratedCandidate, q) !== null) decoratedCandidate.pinPriority = 0
+    decorated.push(decoratedCandidate)
   }
   var opts = rankOptions(ctx)
 

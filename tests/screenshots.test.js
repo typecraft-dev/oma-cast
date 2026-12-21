@@ -126,22 +126,37 @@ test("the Screenshots command opens the grid view and wins for screen", () => {
   assert.equal(def.title, "Search Screenshots")
   assert.deepEqual(def.alternateTitles, ["Screenshots"])
   assert.deepEqual(def.boostedTerms, ["scr", "scre", "scree", "screen"])
+  assert.deepEqual(def.pinPrefixes, ["scr", "screen"])
   assert.deepEqual(def.run.push, { kind: "screenshots", title: "Screenshots" })
   const builtin = RS.builtinCandidate(def)
   assert.equal(builtin.kind, "builtin")
   assert.deepEqual(builtin.alternateTitles, ["Screenshots"])
   assert.deepEqual(builtin.boostedTerms, ["scr", "scre", "scree", "screen"])
+  assert.deepEqual(builtin.pinPrefixes, ["scr", "screen"])
   const deps = { Ranker, Frecency, OmarchyMenu }
   const screenrecord = {
     id: "omarchy:trigger.capture.screenrecord", type: "command", kind: "omarchy-action",
     title: "Screenrecord", subtitle: "Trigger › Capture", keywords: ["capture"],
     typeLabel: "Command", rootSearch: { when: "always" }
   }
-  const candidates = RS.BUILTINS.map(RS.builtinCandidate).concat([screenrecord])
-  for (const query of ["scr", "scre", "scree", "screen", "screensho"]) {
-    const sections = RS.rootSections(candidates, query, { commands: {}, frecency: {}, nowMs: NOW, sensitivity: "medium", filter: "all" }, deps)
+  const screenshot = {
+    id: "omarchy:trigger.capture.screenshot", type: "command", kind: "omarchy-action",
+    title: "Screenshot", subtitle: "Trigger › Capture", keywords: ["capture"],
+    typeLabel: "Command", rootSearch: { when: "always" }
+  }
+  const candidates = RS.BUILTINS.map(RS.builtinCandidate).concat([screenrecord, screenshot])
+  // Heavy frecency and learned terms for Screenrecord/Screenshot must not hide
+  // Search Screenshots while the user types its own name.
+  const learned = {
+    "omarchy:trigger.capture.screenrecord": Frecency.recordVisit(null, NOW - 1000, "screen"),
+    "omarchy:trigger.capture.screenshot": Frecency.recordVisit(null, NOW - 1000, "scre")
+  }
+  const ctx = { commands: {}, frecency: learned, nowMs: NOW, sensitivity: "medium", filter: "all" }
+  for (const query of ["scr", "scre", "scree", "screen", "screens", "screensh", "screensho", "screenshot", "screenshots"]) {
+    const sections = RS.rootSections(candidates, query, ctx, deps)
     assert.equal(sections[0].rows[0].candidate.id, "builtin:screenshots", query)
   }
+  assert.equal(RS.rootSections(candidates, "", ctx, deps)[0].rows[0].candidate.id === "builtin:screenshots", false, "empty root is not pinned")
 })
 
 test("screenshot actions copy on Enter and describe the item", () => {
