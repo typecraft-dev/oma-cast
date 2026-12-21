@@ -19,7 +19,7 @@ Omarchy's built-in menu is great at what it does. omacast adds what Raycast user
 
 * **Learns your habits.** Results are ranked with a port of Raycast's root-search algorithm, plus frecency and learned search terms. The things you actually use float to the top, and if you type `ff` and pick Firefox, `ff` keeps meaning Firefox.
 * **One search for everything.** Your apps, all ~400 Omarchy menu actions (with breadcrumbs and live ✓ state), a calculator, and web-search fallbacks.
-* **Built-in commands.** Clipboard History, Emoji & Symbols, Switch Theme and Calculator History, each with an optional hotkey of its own.
+* **Built-in commands.** Clipboard History, Emoji & Symbols, Switch Theme, Search Screenshots and Calculator History, each with an optional hotkey of its own.
 * **Finds the window you already have.** `↵` on an app focuses its open window instead of starting another one.
 * **Your shortcuts.** Give anything an alias, pin favorites, and hide the commands you never touch.
 * **Keyboard-first.** A Ctrl+K action panel, Ctrl+1–9 quick picks, search history on ↑, section jumping, and emacs- or vim-style navigation.
@@ -188,6 +188,22 @@ o.bind("SUPER + CTRL + T", "omacast switch theme", hl.dsp.global("omacast:theme"
 
 Pressing the key again closes it.
 
+## Search Screenshots
+
+Search **Search Screenshots** in the root search, or bind it directly:
+
+```lua
+o.bind("SUPER + ALT + S", "omacast screenshots", hl.dsp.global("omacast:screenshots"), { submap_universal = true })
+```
+
+Pressing the key again closes it.
+
+- The grid shows your newest captures from `~/Pictures/Screenshots` and legacy screenshot files in `~/Pictures`. Add more folders with `screenshotDirs` in `config.json`. `OMASNAP_SCREENSHOT_DIR` and `OMARCHY_SCREENSHOT_DIR` are also read.
+- Type to filter by filename or date. Arrow keys move across the grid.
+- `↵` copies the image to the clipboard, `Ctrl+↵` opens it, and `Ctrl+K` offers Show in File Manager, Copy Path and Move to Trash.
+- `Ctrl+Shift+C` copies the path and `Ctrl+D` moves the screenshot to the Trash after confirmation.
+- The grid refreshes while it is open, so new captures appear without a restart.
+
 ## Script Commands
 
 Executable scripts in `~/.config/omacast/script-commands/` become commands, using the same
@@ -255,6 +271,7 @@ as soon as you save; an unreadable file falls back to the defaults and logs a wa
 | `workHoursPerDay` | `8` | Hours in a work day |
 | `clockFormat` | `"auto"` | `"auto"`, `"12h"` or `"24h"` |
 | `rootFilter` | `true` | `false` hides the All / Applications / Commands dropdown and its shortcut |
+| `screenshotDirs` | `[]` | Extra folders for Search Screenshots |
 | `keepVisibleOnFocusLoss` | `false` | `true` keeps the launcher open when you click outside it |
 | `clipboardHistory` | `true` | `false` stops recording (the history stays) |
 | `clipboardHistoryDuration` | `"P1W"` | How long unpinned entries are kept |
@@ -293,7 +310,7 @@ omacast build-search            # build the optional search helper (needs cargo)
 omacast install | uninstall
 ```
 
-Global shortcuts for Hyprland binds: `omacast:toggle`, `omacast:clipboard`, `omacast:emoji`, `omacast:theme`.
+Global shortcuts for Hyprland binds: `omacast:toggle`, `omacast:clipboard`, `omacast:emoji`, `omacast:theme`, `omacast:screenshots`.
 Bind them with `submap_universal = true` so they still work while omacast is open.
 
 ### Dependencies and network access
@@ -348,6 +365,7 @@ Done:
 - [x] Clipboard History
 - [x] Emoji & Symbols
 - [x] Switch Theme
+- [x] Search Screenshots
 - [x] Script Commands (arguments, confirmation)
 
 Next:

@@ -135,6 +135,14 @@ Item {
     onPressed: root.run("builtin:emoji-picker")
   }
 
+  // Toggles Search Screenshots directly: hl.dsp.global("omacast:screenshots").
+  GlobalShortcut {
+    appid: "omacast"
+    name: "screenshots"
+    description: "Toggle omacast Search Screenshots"
+    onPressed: root.toggleView("builtin:screenshots", "screenshots")
+  }
+
   IpcHandler {
     target: "omacast"
 

@@ -7,7 +7,7 @@
   var Core = window.OmacastCore
   if (!Core) return
   var Ranker = Core.Ranker, Frecency = Core.Frecency, OmarchyMenu = Core.OmarchyMenu, RootSearch = Core.RootSearch
-  var Calculator = Core.Calculator, Emoji = Core.Emoji, Themes = Core.Themes, ClipboardHistory = Core.ClipboardHistory, Schema = Core.Schema
+  var Calculator = Core.Calculator, Emoji = Core.Emoji, Themes = Core.Themes, ClipboardHistory = Core.ClipboardHistory, Screenshots = Core.Screenshots, Schema = Core.Schema
   var deps = { Ranker: Ranker, Frecency: Frecency, OmarchyMenu: OmarchyMenu }
 
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -163,6 +163,15 @@
     this.hour12 = hour12
     this.candidates = []
     this.byId = {}
+    // The browser has no Pictures folder: show a few sample captures from the site's own images.
+    var now = Date.now()
+    this.screenshots = [
+      { name: "search.webp", path: "/img/search.webp", imageSource: "/img/search.webp", mimeType: "image/webp", modifiedAt: now - 3600e3 },
+      { name: "actions.webp", path: "/img/actions.webp", imageSource: "/img/actions.webp", mimeType: "image/webp", modifiedAt: now - 3 * 3600e3 },
+      { name: "hero.webp", path: "/img/hero.webp", imageSource: "/img/hero.webp", mimeType: "image/webp", modifiedAt: now - 26 * 3600e3 },
+      { name: "themes.webp", path: "/img/themes.webp", imageSource: "/img/themes.webp", mimeType: "image/webp", modifiedAt: now - 2 * 86400e3 },
+      { name: "fallbacks.webp", path: "/img/fallbacks.webp", imageSource: "/img/fallbacks.webp", mimeType: "image/webp", modifiedAt: now - 12 * 86400e3 }
+    ]
     this.rebuildCandidates()
   }
 
@@ -220,6 +229,11 @@
   Backend.prototype.themeEntry = function (id) {
     var slug = String(id).replace(/^theme:/, "")
     return THEMES.filter(function (t) { return t.slug === slug })[0] || null
+  }
+
+  Backend.prototype.screenshotEntry = function (id) {
+    var path = String(id).slice("screenshot:".length)
+    return this.screenshots.filter(function (e) { return e.path === path })[0] || null
   }
 
   Backend.prototype.emojiState = function () {
@@ -297,6 +311,7 @@
     else if (view.kind === "theme") sections = Themes.sections(THEMES, this.stores.theme.doc.current, query)
     else if (view.kind === "clipboard") sections = ClipboardHistory.sections(this.stores.clipboard.doc.entries, query, String(data.filter || "all"), ctx.nowMs)
     else if (view.kind === "emoji") return Emoji.sections(this.data.emoji.list, query, this.emojiState())
+    else if (view.kind === "screenshots") return Screenshots.sections(this.screenshots, query, ctx.nowMs, this.hour12)
     else if (view.kind === "calculator-history") sections = RootSearch.historySections(this.stores.calculator.doc.history, query, ctx.nowMs, Calculator.filterHistory)
     else {
       ctx.filter = String(data.filter || "all")
@@ -313,6 +328,11 @@
     if (id.indexOf("theme:") === 0) return Themes.actionsFor(this.themeEntry(id), this.stores.theme.doc.current)
     if (id.indexOf("clipboard:") === 0) return ClipboardHistory.actionsFor(this.clipboardEntry(id), "")
     if (id.indexOf("emoji:") === 0) return Emoji.actionsFor(this.emojiCandidate(id).candidate, this.emojiState().tone)
+    if (id.indexOf("screenshot:") === 0) {
+      var shot = this.screenshotEntry(id)
+      if (!shot) throw new Error("No such screenshot")
+      return Screenshots.actionsFor(shot)
+    }
     var candidate = this.decorated(id)
     if (candidate) return RootSearch.actionsFor(candidate)
     var fallback = RootSearch.FALLBACKS.filter(function (f) { return f.id === id })[0]
@@ -334,6 +354,10 @@
     if (id.indexOf("clipboard:") === 0) return ClipboardHistory.detail(this.clipboardEntry(id)).info
     if (id.indexOf("theme:") === 0) return Themes.detail(this.themeEntry(id), this.stores.theme.doc.current).info
     if (id.indexOf("emoji:") === 0) { var found = this.emojiCandidate(id); return Emoji.aboutFor(found.candidate, found.entry) }
+    if (id.indexOf("screenshot:") === 0) {
+      var shot = this.screenshotEntry(id)
+      return shot ? Screenshots.aboutFor(Screenshots.candidate(shot, Screenshots.dateLabel(shot.modifiedAt, nowMs, this.hour12))) : []
+    }
     var candidate = this.decorated(id)
     if (candidate) return RootSearch.aboutFor(candidate, nowMs)
     var f = RootSearch.FALLBACKS.filter(function (x) { return x.id === id })[0]
@@ -446,6 +470,27 @@
     throw new Error("Unknown action " + action)
   }
 
+  Backend.prototype.screenshotAction = function (action, id) {
+    var entry = this.screenshotEntry(id)
+    if (!entry) throw new Error("No such screenshot")
+    switch (action) {
+      case "open": case "copy-image":
+        return would("On a desktop this copies the image to the clipboard")
+      case "open-screenshot":
+        openTab(entry.imageSource || entry.path)
+        return would("Opened in a new tab")
+      case "show-in-files":
+        return would("On a desktop this shows " + entry.path + " in the file manager")
+      case "copy-path":
+        this.copyText(entry.path)
+        return would("Copied Path to Clipboard")
+      case "delete-screenshot":
+        this.screenshots = this.screenshots.filter(function (e) { return e.path !== entry.path })
+        return { toast: { style: "success", title: "Moved to Trash" } }
+    }
+    throw new Error("Unknown action " + action)
+  }
+
   Backend.prototype.openMenu = function (item) {
     if (item.provider && !OmarchyMenu.PROVIDERS[item.provider]) return would("On Omarchy this opens the " + item.label + " menu")
     return { push: { kind: "menu", menuId: item.id, title: item.label } }
@@ -462,6 +507,11 @@
       return { toast: { style: "success", title: "Theme set to " + theme.name } }
     }
     if (id.indexOf("clipboard:") === 0) return this.clipboardAction(action, id, !!data.confirmed)
+    if (id.indexOf("screenshot:") === 0) {
+      if (action === "delete-screenshot" && !data.confirmed)
+        return { confirm: { title: "Move to Trash", message: "Move this screenshot to the Trash?", primary: "Move to Trash", destructive: true } }
+      return this.screenshotAction(action, id)
+    }
     if (!data.confirmed) {
       var confirm = RootSearch.confirmationFor(id, action)
       if (confirm) return { confirm: confirm }
@@ -627,7 +677,8 @@
 
   Object.defineProperty(Launcher.prototype, "view", { get: function () { return this.stack[this.stack.length - 1] } })
   Object.defineProperty(Launcher.prototype, "atRoot", { get: function () { return this.stack.length === 1 } })
-  Object.defineProperty(Launcher.prototype, "grid", { get: function () { return this.view.kind === "emoji" } })
+  Object.defineProperty(Launcher.prototype, "screenshotGrid", { get: function () { return this.view.kind === "screenshots" } })
+  Object.defineProperty(Launcher.prototype, "grid", { get: function () { return this.view.kind === "emoji" || this.screenshotGrid } })
   Object.defineProperty(Launcher.prototype, "clipboardView", { get: function () { return this.view.kind === "clipboard" } })
   Object.defineProperty(Launcher.prototype, "splitView", { get: function () { return this.clipboardView || this.view.kind === "theme" } })
   Object.defineProperty(Launcher.prototype, "hasFilter", { get: function () { return this.clipboardView || this.atRoot } })
@@ -641,6 +692,7 @@
       : v.kind === "calculator-history" ? "Search calculations…"
       : this.clipboardView ? "Type to filter entries…"
       : v.kind === "theme" ? "Search themes…"
+      : this.screenshotGrid ? "Search screenshots…"
       : this.grid ? "Search Emoji & Symbols…"
       : "Search for apps and commands…"
   }
@@ -691,10 +743,22 @@
     }
     var keepIndex = -1, keepColumn = 0, next = [], self = this
     if (this.grid) {
-      Emoji.gridLines(sections, Emoji.COLUMNS).forEach(function (line, l) {
-        if (line.section) { next.push({ rowKind: "section", itemId: "section:" + line.section.id, title: line.section.title }); return }
+      var columns = this.screenshotGrid ? Screenshots.COLUMNS : Emoji.COLUMNS
+      var lines = this.screenshotGrid ? Screenshots.gridLines(sections, columns) : Emoji.gridLines(sections, columns)
+      lines.forEach(function (line, l) {
+        if (line.section) {
+          if (line.section.title) next.push({ rowKind: "section", itemId: "section:" + line.section.id, title: line.section.title })
+          return
+        }
         line.cells.forEach(function (c, k) { if (keepIndex < 0 && c.id === keepId) { keepIndex = next.length; keepColumn = k } })
-        next.push({ rowKind: "emoji-row", itemId: "line:" + l, cells: line.cells.map(function (c) { return { id: c.id, symbol: c.symbol, title: c.title } }) })
+        next.push({
+          rowKind: self.screenshotGrid ? "screenshot-row" : "emoji-row", itemId: "line:" + l,
+          cells: line.cells.map(function (c) {
+            return self.screenshotGrid
+              ? { id: c.id, title: c.title, subtitle: c.subtitle, imageSource: c.imageSource, symbol: "" }
+              : { id: c.id, symbol: c.symbol, title: c.title, subtitle: c.subtitle || "", imageSource: "" }
+          })
+        })
       })
     } else {
       sections.forEach(function (section, s) {
@@ -731,6 +795,13 @@
       if (r.rowKind === "emoji-row") {
         html += '<div class="oc-line" data-i="' + i + '">' + r.cells.map(function (c, k) {
           return '<span class="oc-cell" data-c="' + k + '" title="' + esc(c.title) + '">' + esc(c.symbol) + "</span>"
+        }).join("") + "</div>"
+        return
+      }
+      if (r.rowKind === "screenshot-row") {
+        html += '<div class="oc-line oc-shots" data-i="' + i + '">' + r.cells.map(function (c, k) {
+          return '<figure class="oc-shot" data-c="' + k + '" title="' + esc(c.title) + '"><img src="' + esc(c.imageSource) + '" alt="" loading="lazy">' +
+            "<figcaption><b>" + esc(c.title) + "</b><span>" + esc(c.subtitle) + "</span></figcaption></figure>"
         }).join("") + "</div>"
         return
       }
@@ -772,12 +843,13 @@
     var snap = row ? Object.assign({}, row) : null
     var el = this.rowEl(index)
     if (el) el.classList.add("oc-sel")
-    // A grid line stands for its selected cell: actions, About and the footer all see that emoji.
-    if (snap && snap.rowKind === "emoji-row") {
+    // A grid line stands for its selected cell: actions, About and the footer all see that emoji or screenshot.
+    if (snap && (snap.rowKind === "emoji-row" || snap.rowKind === "screenshot-row")) {
       var col = Math.max(0, Math.min(snap.cells.length - 1, column === undefined ? this.selectedColumn : column))
       this.selectedColumn = col
       snap.itemId = snap.cells[col].id
       snap.title = snap.cells[col].title
+      snap.subtitle = snap.cells[col].subtitle || ""
       if (el) el.children[col].classList.add("oc-cell-sel")
     }
     this.selectedRow = snap
@@ -807,13 +879,14 @@
     this.select(target)
   }
 
-  // ← → in the emoji grid, wrapping onto the neighbouring line.
+  // ← → in a grid, wrapping onto the neighbouring line.
   Launcher.prototype.moveColumn = function (delta) {
-    if (!this.selectedRow || this.selectedRow.rowKind !== "emoji-row") return
+    if (!this.selectedRow || (this.selectedRow.rowKind !== "emoji-row" && this.selectedRow.rowKind !== "screenshot-row")) return
+    var columns = this.screenshotGrid ? Screenshots.COLUMNS : Emoji.COLUMNS
     var col = this.selectedColumn + delta
     if (col >= 0 && col < this.selectedRow.cells.length) { this.select(this.selectedIndex, col); return }
     var line = this.nextSelectable(this.selectedIndex, delta)
-    if (line >= 0) this.select(line, delta > 0 ? 0 : Emoji.COLUMNS - 1)
+    if (line >= 0) this.select(line, delta > 0 ? 0 : columns - 1)
   }
 
   Launcher.prototype.jumpSection = function (direction) {
@@ -878,10 +951,12 @@
     if (empty) {
       var title = v.kind === "alias" ? v.title
         : v.kind === "calculator-history" && !this.query ? "No Calculations Yet"
-        : this.clipboardView && !this.query && this.clipboardFilter === "all" ? "No Clipboard Entries" : "No results"
+        : this.clipboardView && !this.query && this.clipboardFilter === "all" ? "No Clipboard Entries"
+        : this.screenshotGrid ? (this.query ? "No Screenshots Found" : "No Screenshots") : "No results"
       var note = v.kind === "alias" ? "Typing the alias exactly in the root search puts this command on top. Leave it empty to remove it."
         : v.kind === "calculator-history" && !this.query ? "Type a calculation in the root search, then copy or paste the answer."
-        : this.clipboardView && !this.query && this.clipboardFilter === "all" ? "Copy something and it shows up here." : ""
+        : this.clipboardView && !this.query && this.clipboardFilter === "all" ? "Copy something and it shows up here."
+        : this.screenshotGrid ? (this.query ? "Try another name or date." : "In the desktop app, saved screenshots appear here.") : ""
       el.empty.innerHTML = (v.kind === "alias" ? '<span class="oc-glyph oc-empty-icon">' + GLYPH.tag + "</span>" : '<span class="oc-empty-logo">' + LOGO + "</span>") +
         "<b>" + esc(title) + "</b>" + (note ? "<span>" + esc(note) + "</span>" : "")
     }
@@ -1239,7 +1314,7 @@
       if (first) return
       var row = e.target.closest("[data-i]")
       if (!row) return
-      var cell = e.target.closest(".oc-cell")
+      var cell = e.target.closest(".oc-cell, .oc-shot")
       var index = Number(row.getAttribute("data-i")), col = cell ? Number(cell.getAttribute("data-c")) : undefined
       if (index !== self.selectedIndex || (cell && col !== self.selectedColumn)) self.select(index, col)
     })
@@ -1266,7 +1341,7 @@
       if (t.classList.contains("oc-pill")) return
       var row = t.closest("[data-i]")
       if (row) {
-        var cell = t.closest(".oc-cell")
+        var cell = t.closest(".oc-cell, .oc-shot")
         self.select(Number(row.getAttribute("data-i")), cell ? Number(cell.getAttribute("data-c")) : undefined)
         self.performNth(0)
       }

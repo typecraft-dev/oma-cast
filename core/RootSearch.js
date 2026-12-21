@@ -68,6 +68,18 @@ var BUILTINS = [
     keywords: ["calculator", "calc", "math", "history", "conversions"],
     run: { push: { kind: "calculator-history", title: "Calculator History" } },
     rootSearch: { when: "always" }
+  },
+  {
+    id: "builtin:screenshots",
+    title: "Search Screenshots",
+    subtitle: "Browse and copy recent captures",
+    glyph: "\uf030",                     // nf-fa-camera
+    keywords: ["screenshot", "screenshots", "screen shot", "screen shots", "capture", "captures", "snip", "recent screenshots"],
+    alternateTitles: ["Screenshots"],
+    boostedTerms: ["scr", "scre", "scree", "screen"],
+    sortHeuristic: -1,
+    run: { push: { kind: "screenshots", title: "Screenshots" } },
+    rootSearch: { when: "always" }
   }
 ]
 
@@ -181,6 +193,8 @@ function builtinCandidate(def) {
     title: def.title,
     subtitle: def.subtitle || "",
     keywords: def.keywords || [],
+    alternateTitles: def.alternateTitles || [],
+    boostedTerms: def.boostedTerms || [],
     typeLabel: "Command",
     glyph: def.glyph || "",
     glyphFont: def.glyph ? "" : "omarchy",

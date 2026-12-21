@@ -17,6 +17,7 @@ import "core/ClipboardHistory.js" as ClipboardHistory
 import "core/Themes.js" as Themes
 import "core/Emoji.js" as Emoji
 import "core/ScriptCommands.js" as ScriptCommands
+import "core/Screenshots.js" as Screenshots
 import "services"
 
 Item {
@@ -43,7 +44,8 @@ Item {
   property var candidates: []
   property var candidatesById: ({})
   property int candidatesRevision: 0
-  readonly property bool loading: menuSource.loading || themeSource.loading || nativeSearch.pending !== null || emojiSearch.pending !== null
+  readonly property bool loading: menuSource.loading || themeSource.loading || nativeSearch.pending !== null || emojiSearch.pending !== null || (screenshotsService.active && !screenshotsService.loaded)
+  readonly property bool screenshotsLoaded: screenshotsService.loaded
   // Bumped when exchange rates or zone offsets arrive, so an open
   // calculator row re-evaluates.
   readonly property int calculatorRevision: (calculatorData.rates ? 1 : 0) + calculatorData.ratesFetchedAt + calculatorData.zonesAt
@@ -425,6 +427,41 @@ Item {
     return themeSource.themes.filter(function(t) { return t.slug === slug })[0] || null
   }
 
+  // ------------------------------------------------------------ screenshots
+
+  function screenshotEntry(id) {
+    var path = String(id || "").slice("screenshot:".length)
+    var list = screenshotsService.items || []
+    for (var i = 0; i < list.length; i++) if (list[i].path === path) return list[i]
+    return null
+  }
+
+  function screenshotAction(action, id) {
+    var entry = backend.screenshotEntry(id)
+    if (!entry) throw new Error("No such screenshot")
+    switch (action) {
+      case "open":
+      case "copy-image":
+        clipboard.copyFile(entry.path, entry.mimeType || Screenshots.mimeFor(entry.name) || "image/png", false)
+        return { close: true, hud: "Copied to Clipboard" }
+      case "open-screenshot":
+        Util.execArgv(["xdg-open", entry.path])
+        return { close: true }
+      case "show-in-files":
+        var slash = entry.path.lastIndexOf("/")
+        Util.execArgv(["xdg-open", slash > 0 ? entry.path.slice(0, slash) : "/"])
+        return { close: true }
+      case "copy-path":
+        clipboard.copy(entry.path)
+        return { close: true, hud: "Copied to Clipboard" }
+      case "delete-screenshot":
+        Util.execArgv(["gio", "trash", "--", entry.path])
+        screenshotsService.remove(entry.path)
+        return { toast: { style: "success", title: "Moved to Trash" } }
+    }
+    throw new Error("Unknown action " + action)
+  }
+
   // ------------------------------------------------------------- execution
 
   function summonPlugin(id, payload) {
@@ -664,18 +701,24 @@ Item {
         var ctx = backend.searchContext()
         if (data && data.fleaHits) ctx.fleaHits = data.fleaHits
         var sections
-        if (view && view.kind === "menu") sections = RootSearch.submenuSections(backend.candidates, view.menuId, query, ctx, backend.deps)
-        else if (view && view.kind === "theme")
-          sections = Themes.sections(themeSource.themes, themeSource.current, query)
-        else if (view && view.kind === "clipboard") sections = ClipboardHistory.sections(backend.clipboardEntries(), query, String(data && data.filter || "all"), ctx.nowMs)
-        else if (view && view.kind === "emoji") sections = Emoji.sections(backend.emoji.list, query, Object.assign(backend.emojiState(), { fleaHits: data.fleaHits || null }))
-        else if (view && view.kind === "calculator-history") sections = RootSearch.historySections(calculatorStore.doc.history, query, ctx.nowMs, Calculator.filterHistory)
-        else {
-          ctx.filter = String(data && data.filter || "all")
-          if (query.trim() && ctx.filter === "all") ctx.calculation = backend.calculate(query)
-          sections = RootSearch.rootSections(backend.candidates, query, ctx, backend.deps)
+        if (view && view.kind === "screenshots") {
+          screenshotsService.activate()
+          sections = Screenshots.sections(screenshotsService.items, query, ctx.nowMs, backend.hour12)
+        } else {
+          screenshotsService.deactivate()
+          if (view && view.kind === "menu") sections = RootSearch.submenuSections(backend.candidates, view.menuId, query, ctx, backend.deps)
+          else if (view && view.kind === "theme")
+            sections = Themes.sections(themeSource.themes, themeSource.current, query)
+          else if (view && view.kind === "clipboard") sections = ClipboardHistory.sections(backend.clipboardEntries(), query, String(data && data.filter || "all"), ctx.nowMs)
+          else if (view && view.kind === "emoji") sections = Emoji.sections(backend.emoji.list, query, Object.assign(backend.emojiState(), { fleaHits: data.fleaHits || null }))
+          else if (view && view.kind === "calculator-history") sections = RootSearch.historySections(calculatorStore.doc.history, query, ctx.nowMs, Calculator.filterHistory)
+          else {
+            ctx.filter = String(data && data.filter || "all")
+            if (query.trim() && ctx.filter === "all") ctx.calculation = backend.calculate(query)
+            sections = RootSearch.rootSections(backend.candidates, query, ctx, backend.deps)
+          }
         }
-        if (view && view.kind === "emoji") return sections
+        if (view && (view.kind === "emoji" || view.kind === "screenshots")) return sections
         return sections.map(function(s) {
           return { id: s.id, title: s.title, rows: s.rows.map(function(r) { return r.candidate }) }
         })
@@ -696,6 +739,11 @@ Item {
           return ClipboardHistory.actionsFor(clip, app ? app.name : "")
         }
         if (rowId.indexOf("emoji:") === 0) return Emoji.actionsFor(backend.emojiCandidate(rowId).candidate, backend.emojiState().tone)
+        if (rowId.indexOf("screenshot:") === 0) {
+          var shot = backend.screenshotEntry(rowId)
+          if (!shot) throw new Error("No such screenshot")
+          return Screenshots.actionsFor(shot)
+        }
         var candidate = backend.decorated(rowId)
         if (!candidate) {
           var fallback = RootSearch.FALLBACKS.filter(function(f) { return f.id === data.id })[0]
@@ -722,6 +770,10 @@ Item {
         if (rowId.indexOf("emoji:") === 0) {
           var found = backend.emojiCandidate(rowId)
           return Emoji.aboutFor(found.candidate, found.entry)
+        }
+        if (rowId.indexOf("screenshot:") === 0) {
+          var shot = backend.screenshotEntry(rowId)
+          return shot ? Screenshots.aboutFor(Screenshots.candidate(shot, Screenshots.dateLabel(shot.modifiedAt, nowMs, backend.hour12))) : []
         }
         var candidate = backend.decorated(rowId)
         if (!candidate) {
@@ -765,6 +817,11 @@ Item {
           var confirmClear = String(data.action) === "clear-recent" && !data.confirmed
           if (confirmClear) return { confirm: { title: "Clear Recently Used", message: "This forgets every emoji you have pasted or copied.", primary: "Clear", destructive: true } }
           return backend.emojiAction(String(data.action || "open"), data.id, String(data.query || ""))
+        }
+        if (data && String(data.id).indexOf("screenshot:") === 0) {
+          if (String(data.action) === "delete-screenshot" && !data.confirmed)
+            return { confirm: { title: "Move to Trash", message: "Move this screenshot to the Trash?", primary: "Move to Trash", destructive: true } }
+          return backend.screenshotAction(String(data.action || "open"), data.id)
         }
         return backend.performAction(data)
       },
@@ -838,6 +895,20 @@ Item {
       }
     })
 
+    Rpc.register(backend.registry, "screenshots", {
+      search: function(data) {
+        screenshotsService.refresh()
+        return Screenshots.search(screenshotsService.items, String(data && data.query || ""), Date.now(), backend.hour12)
+      },
+      refreshIndex: function() {
+        screenshotsService.refresh()
+        return null
+      },
+      getDefaultLocations: function() {
+        return screenshotsService.dirs.map(function(spec) { return spec.path })
+      }
+    })
+
     Rpc.register(backend.registry, "frecency", {
       visit: function(data) { backend.recordVisit(String(data.id), String(data.query || "")); return null },
       get: function(data) {
@@ -872,8 +943,10 @@ Item {
       menuSource.refresh()
       scriptSource.refresh()
       calculatorData.refresh()
+      screenshotsService.refresh()
       backend.pruneClipboard()
     }
+    if (method === "window.visibilityChanged" && data && !data.visible) screenshotsService.deactivate()
   }
 
   // Clipboard text goes over stdin, never argv (other users can read argv).
@@ -894,6 +967,16 @@ Item {
   ThemeSource {
     id: themeSource
     onLoaded: backend.emit("themes.changed", null)
+  }
+
+  ScreenshotsService {
+    id: screenshotsService
+    home: backend.paths.home
+    configuredDirs: backend.config.screenshotDirs
+    omasnapDir: Quickshell.env("OMASNAP_SCREENSHOT_DIR") || ""
+    omarchyDir: Quickshell.env("OMARCHY_SCREENSHOT_DIR") || ""
+    onRevisionChanged: backend.emit("screenshots.changed", null)
+    onMessage: function(level, text, metadata) { backend.log(level, "screenshots", text, metadata) }
   }
 
   ScriptCommandSource {
