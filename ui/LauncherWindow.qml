@@ -11,6 +11,7 @@ import "../core/Rows.js" as Rows
 import "../core/Emoji.js" as Emoji
 import "../core/ClipboardHistory.js" as ClipboardHistory
 import "../core/ScriptCommands.js" as ScriptCommands
+import "../core/Screenshots.js" as Screenshots
 
 // Omarchy 4.0.x dropped qs.Ui.OverlayWindow; this is the same full-screen
 // overlay layer the shell's own emoji picker uses.
@@ -132,9 +133,10 @@ PanelWindow {
   // Ctrl+P root filter (RootSearch.FILTERS), Ctrl+T toast actions,
   // Ctrl+Shift+K About panel and the confirm alert.
   property string rootFilter: "all"
-  // Emoji & Symbols: the cell selected in a grid line.
+  // Emoji & Symbols and Search Screenshots: the cell selected in a grid line.
   property int selectedColumn: 0
-  readonly property bool grid: window.view.kind === "emoji"
+  readonly property bool screenshotGrid: window.view.kind === "screenshots"
+  readonly property bool grid: window.view.kind === "emoji" || window.screenshotGrid
   // Clipboard History's type dropdown (ref 04 App. A: All/Text/Images/…).
   property string clipboardFilter: "all"
   readonly property bool clipboardView: window.view.kind === "clipboard"
@@ -149,6 +151,7 @@ PanelWindow {
   property bool aboutOpen: false
   property var aboutRows: []
   property var alert: null
+  property bool screenshotRefreshPending: false
 
   // Inline argument pills for the selected command: argFocus -1 is the
   // search field, 0.. an argument.
@@ -171,6 +174,7 @@ PanelWindow {
     : window.view.kind === "calculator-history" ? "Search calculations…"
     : window.clipboardView ? "Type to filter entries…"
     : window.view.kind === "theme" ? "Search themes…"
+    : window.screenshotGrid ? "Search screenshots…"
     : window.grid ? "Search Emoji & Symbols…"
     : "Search for apps and commands…"
 
@@ -208,6 +212,17 @@ PanelWindow {
     window.toastPanelOpen = false
     window.aboutOpen = false
     window.alert = null
+    window.flushScreenshotRefresh()
+  }
+
+  // A screenshot scan that finished while the action panel or confirm alert
+  // was open runs once that popup closes.
+  function flushScreenshotRefresh() {
+    if (!window.screenshotRefreshPending) return
+    if (!window.shown || !window.screenshotGrid) { window.screenshotRefreshPending = false; return }
+    if (window.actionPanelOpen || window.alert) return
+    window.screenshotRefreshPending = false
+    window.rebuild(false)
   }
 
   function prepare(payload) {
@@ -338,6 +353,7 @@ PanelWindow {
 
   function rebuild(resetSelection, restoreIndex) {
     var serial = ++window.searchSerial
+    window.screenshotRefreshPending = false
     window.builtRootKey = ""
     var key = window.rootKey()
     window.backend.cancelSearch()
@@ -364,13 +380,22 @@ PanelWindow {
     }
     var keepIndex = -1, keepColumn = 0, next = []
     if (window.grid) {
-      var lines = Emoji.gridLines(result.data, Emoji.COLUMNS)
+      var columns = window.screenshotGrid ? Screenshots.COLUMNS : Emoji.COLUMNS
+      var lines = window.screenshotGrid ? Screenshots.gridLines(result.data, columns) : Emoji.gridLines(result.data, columns)
       for (var l = 0; l < lines.length; l++) {
-        if (lines[l].section) { next.push(window.rowData({ id: "section:" + lines[l].section.id, title: lines[l].section.title }, "section")); continue }
+        if (lines[l].section) {
+          if (lines[l].section.title) next.push(window.rowData({ id: "section:" + lines[l].section.id, title: lines[l].section.title }, "section"))
+          continue
+        }
         var cells = lines[l].cells
         for (var k = 0; k < cells.length; k++) if (keepIndex < 0 && cells[k].id === keepId) { keepIndex = next.length; keepColumn = k }
-        var line = window.rowData({ id: "line:" + l }, "emoji-row")
-        line.cellsJson = JSON.stringify(cells.map(function(c) { return { id: c.id, symbol: c.symbol, title: c.title } }))
+        var line = window.rowData({ id: "line:" + l }, window.screenshotGrid ? "screenshot-row" : "emoji-row")
+        line.cellsJson = JSON.stringify(cells.map(function(c) {
+          return {
+            id: c.id, title: c.title, symbol: String(c.symbol || ""),
+            subtitle: String(c.subtitle || ""), imageSource: String(c.imageSource || "")
+          }
+        }))
         next.push(line)
       }
     }
@@ -418,7 +443,7 @@ PanelWindow {
 
   function isSelectable(index) {
     var kind = rows.get(index).rowKind
-    return kind === "item" || kind === "calculator" || kind === "emoji-row"
+    return kind === "item" || kind === "calculator" || kind === "emoji-row" || kind === "screenshot-row"
   }
 
   function nextSelectable(from, direction) {
@@ -437,13 +462,14 @@ PanelWindow {
     if (current) current.selected = true
     var snap = Rows.snapshot(rows, index)
     // A grid line stands for its selected cell: actions, About and the
-    // footer all see that emoji.
-    if (snap && snap.rowKind === "emoji-row") {
+    // footer all see that emoji or screenshot.
+    if (snap && (snap.rowKind === "emoji-row" || snap.rowKind === "screenshot-row")) {
       var cells = JSON.parse(snap.cellsJson)
       var col = Math.max(0, Math.min(cells.length - 1, column === undefined ? window.selectedColumn : column))
       window.selectedColumn = col
       snap.itemId = cells[col].id
       snap.title = cells[col].title
+      snap.subtitle = cells[col].subtitle || ""
     }
     window.selectedRow = snap
     // Argument values belong to one command; a different row starts empty.
@@ -471,15 +497,16 @@ PanelWindow {
     window.select(target)
   }
 
-  // ← → in the emoji grid, wrapping onto the neighbouring line.
+  // ← → in a grid, wrapping onto the neighbouring line.
   function moveColumn(delta) {
-    if (!window.selectedRow || window.selectedRow.rowKind !== "emoji-row") return
+    if (!window.selectedRow || (window.selectedRow.rowKind !== "emoji-row" && window.selectedRow.rowKind !== "screenshot-row")) return
     pointerGate.reset()
+    var columns = window.screenshotGrid ? Screenshots.COLUMNS : Emoji.COLUMNS
     var col = window.selectedColumn + delta
     var count = JSON.parse(window.selectedRow.cellsJson).length
     if (col >= 0 && col < count) { window.select(window.selectedIndex, col); return }
     var line = window.nextSelectable(window.selectedIndex, delta)
-    if (line >= 0) window.select(line, delta > 0 ? 0 : Emoji.COLUMNS - 1)
+    if (line >= 0) window.select(line, delta > 0 ? 0 : columns - 1)
   }
 
   function jumpSection(direction) {
@@ -513,13 +540,20 @@ PanelWindow {
     if (window.searchPending) return
     if (index !== undefined && index >= 0) window.select(index)
     if (!window.selectedRow) return
+    // A pending screenshot refresh can rebuild the grid and replace the
+    // selection before the request runs. Keep the chosen row's values.
+    var id = window.selectedRow.itemId
+    var query = window.query
+    var defs = window.argDefs
+    var values = window.argValues
     window.actionPanelOpen = false
+    window.flushScreenshotRefresh()
     // ↵ on a command with an empty required argument focuses that pill.
-    if (actionId === "open" && window.argDefs.length) {
-      var missing = RootSearch.missingArgument(window.argDefs, window.argValues)
+    if (actionId === "open" && defs.length) {
+      var missing = RootSearch.missingArgument(defs, values)
       if (missing >= 0) { window.argFocus = missing; return }
     }
-    window.request({ id: window.selectedRow.itemId, action: actionId, query: window.query, arguments: window.argValues })
+    window.request({ id: id, action: actionId, query: query, arguments: values })
   }
 
   function request(payload) {
@@ -561,7 +595,11 @@ PanelWindow {
   }
 
   function toggleActionPanel() {
-    if (window.actionPanelOpen) { window.actionPanelOpen = false; return }
+    if (window.actionPanelOpen) {
+      window.actionPanelOpen = false
+      window.flushScreenshotRefresh()
+      return
+    }
     window.actions = window.actionsForSelected()
     window.actionPanelOpen = window.actions.length > 0
     if (actionPanel.item) actionPanel.item.filter = ""
@@ -735,11 +773,19 @@ PanelWindow {
   }
 
   function handleEscape(shift) {
-    if (window.alert) { window.alert = null; return }
+    if (window.alert) {
+      window.alert = null
+      window.flushScreenshotRefresh()
+      return
+    }
     if (window.aboutOpen) { window.aboutOpen = false; return }
     if (window.dropdownOpen) { window.dropdownOpen = false; return }
     if (window.toastPanelOpen) { window.toggleToastPanel(); return }
-    if (window.actionPanelOpen) { window.actionPanelOpen = false; return }
+    if (window.actionPanelOpen) {
+      window.actionPanelOpen = false
+      window.flushScreenshotRefresh()
+      return
+    }
     if (window.argFocus >= 0 && !shift) { window.argFocus = -1; return }
     if (shift) { window.popToRoot(); return }
     if (window.general.escapeKeyBehavior === "close-and-pop-to-root") {
@@ -792,8 +838,10 @@ PanelWindow {
     var enter = key === Qt.Key_Return || key === Qt.Key_Enter
 
     if (window.alert) {
-      if (key === Qt.Key_Escape) window.alert = null
-      else if (enter) window.confirmAlert()
+      if (key === Qt.Key_Escape) {
+        window.alert = null
+        window.flushScreenshotRefresh()
+      } else if (enter) window.confirmAlert()
       return true
     }
     if (key === Qt.Key_Escape) { window.handleEscape(shift); return true }
@@ -822,7 +870,11 @@ PanelWindow {
       return window.handlePopupKey(event, toastPanel.item, ctrl, alt)
     }
     if (window.actionPanelOpen) {
-      if (window.isActionPanelKey(ctrl, alt, shift, key)) { window.actionPanelOpen = false; return true }
+      if (window.isActionPanelKey(ctrl, alt, shift, key)) {
+        window.actionPanelOpen = false
+        window.flushScreenshotRefresh()
+        return true
+      }
       return window.handlePopupKey(event, actionPanel.item, ctrl, alt)
     }
 
@@ -860,9 +912,9 @@ PanelWindow {
       if (key === Qt.Key_PageUp) { window.move(-8); return true }
       if (key === Qt.Key_PageDown) { window.move(8); return true }
       if (ctrl && shift && key === Qt.Key_F) { window.performIfOffered(["favorite-add", "favorite-remove"]); return true }
-      if (ctrl && shift && key === Qt.Key_C) { window.performIfOffered(["copy-command", "copy-id", "copy-question-answer", "copy-name"]); return true }
+      if (ctrl && shift && key === Qt.Key_C) { window.performIfOffered(["copy-command", "copy-id", "copy-question-answer", "copy-name", "copy-path"]); return true }
       if (ctrl && shift && key === Qt.Key_D) { window.performIfOffered(["delete-all-entries", "clear-recent"]); return true }
-      if (ctrl && key === Qt.Key_D) { window.performIfOffered(["delete-entry", "remove-recent"]); return true }
+      if (ctrl && key === Qt.Key_D) { window.performIfOffered(["delete-entry", "remove-recent", "delete-screenshot"]); return true }
       if (alt && shift && key === Qt.Key_D) { window.performIfOffered(["disable"]); return true }
       if (ctrl && key >= Qt.Key_1 && key <= Qt.Key_9) {
         var target = window.nthItem(key - Qt.Key_0)
@@ -890,7 +942,22 @@ PanelWindow {
     // Exchange rates or zone offsets arrived: re-evaluate a calculation on screen.
     function onCalculatorRevisionChanged() { if (window.shown && !window.actionPanelOpen && window.query) window.rebuild(false) }
     // A copy, pin or delete: refresh an open Clipboard History.
-    function onNotification(method) {
+    function onNotification(method, data) {
+      if (method === "screenshots.trashed") {
+        if (window.shown) window.showToast("success", "Moved to Trash")
+        else window.hud("Moved to Trash")
+        return
+      }
+      if (method === "screenshots.trashFailed") {
+        if (window.shown) window.showToast("failure", data && data.message ? String(data.message) : "Could not move screenshot to Trash")
+        return
+      }
+      if (method === "screenshots.changed") {
+        if (!window.shown || !window.screenshotGrid) return
+        if (window.actionPanelOpen || window.alert) window.screenshotRefreshPending = true
+        else window.rebuild(false)
+        return
+      }
       if (method !== "clipboard.stateChanged" && method !== "themes.changed") return
       window.clipboardRevision++
       if (window.shown && window.splitView && !window.actionPanelOpen && !window.alert) window.rebuild(false)
@@ -1171,7 +1238,7 @@ PanelWindow {
           appLibrary: window.appLibrary
           zoom: window.zoom
           selectedColumn: window.selectedColumn
-          columns: Emoji.COLUMNS
+          columns: window.screenshotGrid ? Screenshots.COLUMNS : Emoji.COLUMNS
           onHovered: function(i, item, mouse) { if (!window.actionPanelOpen && pointerGate.moved(item, mouse)) window.select(i, item.isGrid ? item.columnAt(mouse.x) : undefined) }
           onClicked: function(i, column) { if (window.grid) window.select(i, column); window.perform("open", i) }
         }
@@ -1213,6 +1280,8 @@ PanelWindow {
           text: window.view.kind === "alias" ? window.view.title
             : window.view.kind === "calculator-history" && !window.query ? "No Calculations Yet"
             : window.clipboardView && !window.query && window.clipboardFilter === "all" ? "No Clipboard Entries"
+            : window.screenshotGrid && !window.backend.screenshotsLoaded ? "Loading…"
+            : window.screenshotGrid ? (window.query ? "No Screenshots Found" : "No Screenshots")
             : (window.backend.ready ? "No results" : "Loading…")
           color: window.look.foreground
           font.family: window.look.fontFamily
@@ -1224,7 +1293,9 @@ PanelWindow {
           text: window.view.kind === "alias" ? "Typing the alias exactly in the root search puts this command on top. Leave it empty to remove it."
             : window.view.kind === "calculator-history" && !window.query ? "Type a calculation in the root search, then copy or paste the answer."
             : window.clipboardView && !window.query && window.clipboardFilter === "all"
-              ? (window.backend.config.clipboardHistory ? "Copy something and it shows up here." : "Recording is off: clipboardHistory is false in config.json.") : ""
+              ? (window.backend.config.clipboardHistory ? "Copy something and it shows up here." : "Recording is off: clipboardHistory is false in config.json.")
+            : window.screenshotGrid ? (window.query ? "Try another name or date." : (window.backend.screenshotsLoaded ? "Take a screenshot with Print. Saved shots appear here." : ""))
+            : ""
           visible: text.length > 0
           color: window.look.foreground
           opacity: 0.55
@@ -1439,7 +1510,7 @@ PanelWindow {
         look: window.look
         zoom: window.zoom
         onConfirmed: window.confirmAlert()
-        onCancelled: window.alert = null
+        onCancelled: { window.alert = null; window.flushScreenshotRefresh() }
       }
     }
   }

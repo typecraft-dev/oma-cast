@@ -43,14 +43,16 @@ Item {
 
   readonly property bool isSection: row.rowKind === "section"
   readonly property bool isCalculator: row.rowKind === "calculator"
-  readonly property bool isGrid: row.rowKind === "emoji-row"
+  readonly property bool isEmojiRow: row.rowKind === "emoji-row"
+  readonly property bool isScreenshotRow: row.rowKind === "screenshot-row"
+  readonly property bool isGrid: row.isEmojiRow || row.isScreenshotRow
   function px(v) { return Math.round(Style.space(v) * row.zoom) }
 
   width: ListView.view ? ListView.view.width : 0
   height: row.isSection ? (row.title ? px(30) : px(6)) : (row.isCalculator ? px(118) : row.isGrid ? Math.round(row.cellWidth * 0.86) : px(42))
 
-  // Raycast's emoji grid (ref 04 §2 grid views): a tile per emoji, the
-  // selected one filled and outlined.
+  // Grid tiles: emoji symbols (ref 04 §2 grid views) and screenshot
+  // thumbnails. The selected cell is filled and outlined.
   Repeater {
     model: row.isGrid ? row.cells : []
     delegate: Rectangle {
@@ -65,11 +67,83 @@ Item {
       color: current ? row.look.selectedBackground : Util.alpha(row.look.foreground, 0.04)
       border.width: current ? Math.max(1, Style.space(2)) : 0
       border.color: row.look.accent
+
       Text {
+        visible: !row.isScreenshotRow
         anchors.centerIn: parent
         textFormat: Text.PlainText
         text: modelData.symbol
         font.pixelSize: Math.round(parent.height * 0.5)
+      }
+
+      Item {
+        visible: row.isScreenshotRow
+        anchors.fill: parent
+        anchors.margins: row.px(5)
+
+        Rectangle {
+          id: shotPreview
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: parent.top
+          height: parent.height - row.px(38)
+          radius: Math.max(2, row.px(4))
+          color: Util.alpha(row.look.foreground, 0.06)
+          clip: true
+
+          Image {
+            id: shotImage
+            anchors.fill: parent
+            anchors.margins: row.px(2)
+            source: row.isScreenshotRow ? String(modelData.imageSource || "") : ""
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            cache: true
+            smooth: true
+            sourceSize.width: Math.max(1, Math.round(width * Screen.devicePixelRatio))
+            sourceSize.height: Math.max(1, Math.round(height * Screen.devicePixelRatio))
+          }
+
+          Text {
+            anchors.centerIn: parent
+            visible: shotImage.status !== Image.Ready
+            textFormat: Text.PlainText
+            text: shotImage.status === Image.Error ? "" : ""
+            color: row.look.foreground
+            opacity: 0.35
+            font.family: row.look.fontFamily
+            font.pixelSize: row.px(20)
+          }
+        }
+
+        Text {
+          id: shotTitle
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: shotPreview.bottom
+          anchors.topMargin: row.px(4)
+          textFormat: Text.PlainText
+          text: String(modelData.title || "")
+          color: row.look.foreground
+          opacity: 0.9
+          elide: Text.ElideMiddle
+          font.family: row.look.fontFamily
+          font.pixelSize: Math.round(Style.font.bodySmall * row.zoom)
+        }
+
+        Text {
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: shotTitle.bottom
+          anchors.topMargin: row.px(1)
+          textFormat: Text.PlainText
+          text: String(modelData.subtitle || "")
+          color: row.look.foreground
+          opacity: 0.55
+          elide: Text.ElideRight
+          font.family: row.look.fontFamily
+          font.pixelSize: Math.round(Style.font.caption * row.zoom)
+        }
       }
     }
   }

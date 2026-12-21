@@ -68,6 +68,19 @@ var BUILTINS = [
     keywords: ["calculator", "calc", "math", "history", "conversions"],
     run: { push: { kind: "calculator-history", title: "Calculator History" } },
     rootSearch: { when: "always" }
+  },
+  {
+    id: "builtin:screenshots",
+    title: "Search Screenshots",
+    subtitle: "Browse and copy recent captures",
+    glyph: "\uf030",                     // nf-fa-camera
+    keywords: ["screenshot", "screenshots", "screen shot", "screen shots", "capture", "captures", "snip", "recent screenshots"],
+    alternateTitles: ["Screenshots"],
+    boostedTerms: ["scr", "scre", "scree", "screen"],
+    pinPrefixes: ["scr", "screen"],
+    sortHeuristic: -1,
+    run: { push: { kind: "screenshots", title: "Screenshots" } },
+    rootSearch: { when: "always" }
   }
 ]
 
@@ -181,6 +194,9 @@ function builtinCandidate(def) {
     title: def.title,
     subtitle: def.subtitle || "",
     keywords: def.keywords || [],
+    alternateTitles: def.alternateTitles || [],
+    boostedTerms: def.boostedTerms || [],
+    pinPrefixes: def.pinPrefixes || [],
     typeLabel: "Command",
     glyph: def.glyph || "",
     glyphFont: def.glyph ? "" : "omarchy",
@@ -231,6 +247,20 @@ function isEnabled(candidate, ctx) {
 
 function rankOptions(ctx) {
   return { sensitivity: ctx.sensitivity || "medium", nowMs: ctx.nowMs, fleaHits: ctx.fleaHits || null }
+}
+
+// Pins a command first while the query matches one of its short prefixes.
+// Longer phrases and unrelated one-letter queries are left to normal ranking;
+// a user's history must not hide a built-in shortcut for its own name.
+function pinPriorityFor(candidate, query) {
+  var prefixes = candidate.pinPrefixes
+  var q = String(query || "").trim().toLowerCase()
+  if (!Array.isArray(prefixes) || prefixes.length === 0 || q.length < 3 || q.indexOf(" ") >= 0) return null
+  for (var i = 0; i < prefixes.length; i++) {
+    var prefix = String(prefixes[i] || "").toLowerCase()
+    if (prefix && (prefix.indexOf(q) === 0 || q.indexOf(prefix) === 0)) return 0
+  }
+  return null
 }
 
 function fallbackRows(query) {
@@ -307,11 +337,22 @@ function passesFilter(candidate, filter) {
 
 function rootSections(candidates, query, ctx, deps) {
   var q = String(query || "").trim()
+  var lowerQ = q.toLowerCase()
   var filtered = ctx.filter && ctx.filter !== "all"
   var decorated = []
+  var exactAlias = false
   for (var i = 0; i < candidates.length; i++) {
     if (!isEnabled(candidates[i], ctx) || !passesFilter(candidates[i], ctx.filter)) continue
-    decorated.push(decorate(candidates[i], ctx, deps))
+    var decoratedCandidate = decorate(candidates[i], ctx, deps)
+    if (decoratedCandidate.alias && decoratedCandidate.alias === lowerQ && decoratedCandidate.rootSearch.when !== "empty") exactAlias = true
+    decorated.push(decoratedCandidate)
+  }
+  // An explicit alias for the entire query stays first, as the alias editor
+  // promises. Otherwise the built-in prefix pin beats learned history.
+  if (!exactAlias) {
+    for (var p = 0; p < decorated.length; p++) {
+      if (pinPriorityFor(decorated[p], q) !== null) decorated[p].pinPriority = 0
+    }
   }
   var opts = rankOptions(ctx)
 

@@ -106,6 +106,9 @@ var configDefaults = {
   // The All / Applications / Commands filter button (Ctrl+P) beside the root
   // search; false hides it and leaves every result in one list. [D]
   rootFilter: true,
+  // Extra folders scanned by Search Screenshots in addition to
+  // ~/Pictures/Screenshots and the legacy ~/Pictures captures. [D]
+  screenshotDirs: [],
   // Clipboard History preferences named after Raycast's (ref 04 App. B) [O].
   // clipboardHistory false stops recording; the history stays. [D]
   clipboardHistory: true,

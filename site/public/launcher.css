@@ -96,6 +96,17 @@ span.oc-pill:empty::before { content: attr(data-placeholder); opacity: 0.5; }
 }
 .oc-cell-sel { background: var(--m-sel); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--m-accent) 55%, transparent); }
 
+.oc-line.oc-shots { grid-template-columns: repeat(4, 1fr); gap: 0.5em; contain-intrinsic-size: auto 8em; }
+.oc-shot {
+  margin: 0; min-width: 0; padding: 0.3em; border-radius: 0.45em; cursor: pointer; display: flex; flex-direction: column; gap: 0.25em;
+  background: color-mix(in srgb, var(--m-fg) 4%, transparent);
+}
+.oc-shot.oc-cell-sel { background: var(--m-sel); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--m-accent) 55%, transparent); }
+.oc-shot img { width: 100%; height: 5.4em; object-fit: cover; border-radius: 0.3em; background: color-mix(in srgb, var(--m-fg) 8%, transparent); }
+.oc-shot figcaption { min-width: 0; }
+.oc-shot b { display: block; font-weight: 500; font-size: 0.78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oc-shot span { display: block; opacity: 0.55; font-size: 0.7em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .oc-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.55em; padding: 2em; text-align: center; pointer-events: none; }
 .oc-empty b { font-weight: 500; font-size: 1.05em; }
 .oc-empty span { opacity: 0.55; font-size: 0.86em; max-width: 30em; }
