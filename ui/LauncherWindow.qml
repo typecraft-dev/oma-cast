@@ -540,14 +540,20 @@ PanelWindow {
     if (window.searchPending) return
     if (index !== undefined && index >= 0) window.select(index)
     if (!window.selectedRow) return
+    // A pending screenshot refresh can rebuild the grid and replace the
+    // selection before the request runs. Keep the chosen row's values.
+    var id = window.selectedRow.itemId
+    var query = window.query
+    var defs = window.argDefs
+    var values = window.argValues
     window.actionPanelOpen = false
     window.flushScreenshotRefresh()
     // ↵ on a command with an empty required argument focuses that pill.
-    if (actionId === "open" && window.argDefs.length) {
-      var missing = RootSearch.missingArgument(window.argDefs, window.argValues)
+    if (actionId === "open" && defs.length) {
+      var missing = RootSearch.missingArgument(defs, values)
       if (missing >= 0) { window.argFocus = missing; return }
     }
-    window.request({ id: window.selectedRow.itemId, action: actionId, query: window.query, arguments: window.argValues })
+    window.request({ id: id, action: actionId, query: query, arguments: values })
   }
 
   function request(payload) {

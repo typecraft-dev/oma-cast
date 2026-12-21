@@ -262,3 +262,25 @@ test("the site demo offers the screenshot keyboard shortcuts", () => {
   assert.match(source, /performIfOffered\(\[[^\]]*"copy-path"\]\)/)
   assert.match(source, /performIfOffered\(\[[^\]]*"delete-screenshot"\]\)/)
 })
+
+test("a pending screenshot refresh cannot redirect an action to another file", () => {
+  const requests = []
+  const window = {
+    searchPending: false, selectedRow: { itemId: "screenshot:/shots/old.png" },
+    query: "screen", argDefs: [], argValues: {}, actionPanelOpen: true,
+    flushScreenshotRefresh: () => {
+      // The rebuild selects the next file, or nothing if the grid is empty.
+      window.selectedRow = null
+    },
+    request: (payload) => requests.push(payload)
+  }
+  const perform = qmlFunction("ui/LauncherWindow.qml", "perform", "actionId, index", vm.createContext({ window, RootSearch: RS }))
+  assert.doesNotThrow(() => perform("copy-image", undefined))
+  assert.deepEqual(JSON.parse(JSON.stringify(requests)), [{ id: "screenshot:/shots/old.png", action: "copy-image", query: "screen", arguments: {} }])
+
+  window.selectedRow = { itemId: "screenshot:/shots/old.png" }
+  window.argValues = {}
+  window.flushScreenshotRefresh = () => { window.selectedRow = { itemId: "screenshot:/shots/new.png" } }
+  perform("delete-screenshot", undefined)
+  assert.equal(requests[1].id, "screenshot:/shots/old.png")
+})
