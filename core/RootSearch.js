@@ -337,13 +337,22 @@ function passesFilter(candidate, filter) {
 
 function rootSections(candidates, query, ctx, deps) {
   var q = String(query || "").trim()
+  var lowerQ = q.toLowerCase()
   var filtered = ctx.filter && ctx.filter !== "all"
   var decorated = []
+  var exactAlias = false
   for (var i = 0; i < candidates.length; i++) {
     if (!isEnabled(candidates[i], ctx) || !passesFilter(candidates[i], ctx.filter)) continue
     var decoratedCandidate = decorate(candidates[i], ctx, deps)
-    if (pinPriorityFor(decoratedCandidate, q) !== null) decoratedCandidate.pinPriority = 0
+    if (decoratedCandidate.alias && decoratedCandidate.alias === lowerQ && decoratedCandidate.rootSearch.when !== "empty") exactAlias = true
     decorated.push(decoratedCandidate)
+  }
+  // An explicit alias for the entire query stays first, as the alias editor
+  // promises. Otherwise the built-in prefix pin beats learned history.
+  if (!exactAlias) {
+    for (var p = 0; p < decorated.length; p++) {
+      if (pinPriorityFor(decorated[p], q) !== null) decorated[p].pinPriority = 0
+    }
   }
   var opts = rankOptions(ctx)
 

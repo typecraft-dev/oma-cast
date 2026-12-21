@@ -1260,9 +1260,9 @@
       if (key === "PageUp") { this.move(-8); return true }
       if (key === "PageDown") { this.move(8); return true }
       if (ctrl && shift && k === "f") { this.performIfOffered(["favorite-add", "favorite-remove"]); return true }
-      if (ctrl && shift && k === "c") { this.performIfOffered(["copy-command", "copy-id", "copy-question-answer", "copy-name"]); return true }
+      if (ctrl && shift && k === "c") { this.performIfOffered(["copy-command", "copy-id", "copy-question-answer", "copy-name", "copy-path"]); return true }
       if (ctrl && shift && k === "d") { this.performIfOffered(["delete-all-entries", "clear-recent"]); return true }
-      if (ctrl && k === "d") { this.performIfOffered(["delete-entry", "remove-recent"]); return true }
+      if (ctrl && k === "d") { this.performIfOffered(["delete-entry", "remove-recent", "delete-screenshot"]); return true }
       if (alt && shift && k === "d") { this.performIfOffered(["disable"]); return true }
       if (ctrl && !shift && !alt && k >= "1" && k <= "9") {
         var target = this.nthItem(Number(k))

@@ -1,5 +1,8 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
+const fs = require("node:fs")
+const path = require("node:path")
+const vm = require("node:vm")
 const S = require("../core/Screenshots.js")
 const Schema = require("../core/Schema.js")
 const Ranker = require("../core/Ranker.js")
@@ -156,6 +159,11 @@ test("the Screenshots command opens the grid view and wins for screen", () => {
     const sections = RS.rootSections(candidates, query, ctx, deps)
     assert.equal(sections[0].rows[0].candidate.id, "builtin:screenshots", query)
   }
+  // An exact alias for the whole query still puts that command first.
+  const aliasCtx = { commands: { [screenrecord.id]: { alias: "scr" } }, frecency: {}, nowMs: NOW, sensitivity: "medium", filter: "all" }
+  const aliased = RS.rootSections(candidates, "scr", aliasCtx, deps)
+  assert.equal(aliased[0].rows[0].candidate.id, screenrecord.id)
+  assert.equal(aliased[0].rows[1].candidate.id, "builtin:screenshots")
   assert.equal(RS.rootSections(candidates, "", ctx, deps)[0].rows[0].candidate.id === "builtin:screenshots", false, "empty root is not pinned")
 })
 
@@ -177,4 +185,80 @@ test("config accepts only string lists for screenshotDirs", () => {
   assert.deepEqual(Schema.withConfigDefaults({ screenshotDirs: ["/shots", "~/Pics"] }).screenshotDirs, ["/shots", "~/Pics"])
   assert.deepEqual(Schema.withConfigDefaults({ screenshotDirs: "/shots" }).screenshotDirs, [])
   assert.deepEqual(Schema.withConfigDefaults({ screenshotDirs: ["/shots", 4] }).screenshotDirs, [])
+})
+
+function qmlFunction(file, name, params, context) {
+  const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8")
+  const signature = "function " + name + "(" + params + ")"
+  const start = source.indexOf(signature)
+  assert.ok(start >= 0, signature)
+  const end = source.indexOf("\n  }", start) + 4
+  return vm.runInContext("(" + source.slice(start, end) + ")", context)
+}
+
+test("screenshot refreshes wait until the action panel or alert closes", () => {
+  let rebuilds = 0
+  const window = {
+    screenshotRefreshPending: true, shown: true, screenshotGrid: true,
+    actionPanelOpen: true, alert: null,
+    rebuild: () => { rebuilds++ }
+  }
+  const flush = qmlFunction("ui/LauncherWindow.qml", "flushScreenshotRefresh", "", vm.createContext({ window }))
+  flush()
+  assert.equal(rebuilds, 0)
+  assert.equal(window.screenshotRefreshPending, true)
+  window.actionPanelOpen = false
+  flush()
+  assert.equal(rebuilds, 1)
+  assert.equal(window.screenshotRefreshPending, false)
+  window.screenshotRefreshPending = true
+  window.alert = { spec: {} }
+  flush()
+  assert.equal(rebuilds, 1)
+  assert.equal(window.screenshotRefreshPending, true)
+  window.alert = null
+  window.shown = false
+  flush()
+  assert.equal(rebuilds, 1)
+  assert.equal(window.screenshotRefreshPending, false)
+})
+
+test("trash only removes a screenshot after gio trash succeeds", () => {
+  const events = [], removed = []
+  const backend = {
+    trashQueue: [],
+    log: (...args) => events.push(["log", ...args]),
+    emit: (method, data) => events.push([method, data]),
+    startTrash: (file) => events.push(["start", file])
+  }
+  const trashProc = { path: "/shots/a.png" }
+  const screenshotsService = { remove: (file) => removed.push(file) }
+  const context = vm.createContext({ backend, trashProc, screenshotsService })
+  backend.finishTrash = qmlFunction("Backend.qml", "finishTrash", "exitCode, exitStatus", context)
+
+  backend.finishTrash(0, 0)
+  assert.deepEqual(removed, ["/shots/a.png"])
+  assert.equal(events.at(-1)[0], "screenshots.trashed")
+  assert.equal(events.at(-1)[1].path, "/shots/a.png")
+  assert.equal(trashProc.path, "")
+
+  events.length = 0
+  trashProc.path = "/shots/b.png"
+  backend.finishTrash(1, 0)
+  assert.deepEqual(removed, ["/shots/a.png"])
+  assert.ok(events.some((e) => e[0] === "screenshots.trashFailed"))
+  assert.ok(!events.some((e) => e[0] === "screenshots.trashed"))
+
+  events.length = 0
+  trashProc.path = "/shots/c.png"
+  backend.trashQueue = ["/shots/d.png"]
+  backend.finishTrash(1, 0)
+  assert.deepEqual(events.at(-1), ["start", "/shots/d.png"])
+  assert.deepEqual(backend.trashQueue, [])
+})
+
+test("the site demo offers the screenshot keyboard shortcuts", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../site/public/launcher.js"), "utf8")
+  assert.match(source, /performIfOffered\(\[[^\]]*"copy-path"\]\)/)
+  assert.match(source, /performIfOffered\(\[[^\]]*"delete-screenshot"\]\)/)
 })

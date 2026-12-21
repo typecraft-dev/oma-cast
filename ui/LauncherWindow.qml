@@ -151,6 +151,7 @@ PanelWindow {
   property bool aboutOpen: false
   property var aboutRows: []
   property var alert: null
+  property bool screenshotRefreshPending: false
 
   // Inline argument pills for the selected command: argFocus -1 is the
   // search field, 0.. an argument.
@@ -211,6 +212,17 @@ PanelWindow {
     window.toastPanelOpen = false
     window.aboutOpen = false
     window.alert = null
+    window.flushScreenshotRefresh()
+  }
+
+  // A screenshot scan that finished while the action panel or confirm alert
+  // was open runs once that popup closes.
+  function flushScreenshotRefresh() {
+    if (!window.screenshotRefreshPending) return
+    if (!window.shown || !window.screenshotGrid) { window.screenshotRefreshPending = false; return }
+    if (window.actionPanelOpen || window.alert) return
+    window.screenshotRefreshPending = false
+    window.rebuild(false)
   }
 
   function prepare(payload) {
@@ -341,6 +353,7 @@ PanelWindow {
 
   function rebuild(resetSelection, restoreIndex) {
     var serial = ++window.searchSerial
+    window.screenshotRefreshPending = false
     window.builtRootKey = ""
     var key = window.rootKey()
     window.backend.cancelSearch()
@@ -528,6 +541,7 @@ PanelWindow {
     if (index !== undefined && index >= 0) window.select(index)
     if (!window.selectedRow) return
     window.actionPanelOpen = false
+    window.flushScreenshotRefresh()
     // ↵ on a command with an empty required argument focuses that pill.
     if (actionId === "open" && window.argDefs.length) {
       var missing = RootSearch.missingArgument(window.argDefs, window.argValues)
@@ -575,7 +589,11 @@ PanelWindow {
   }
 
   function toggleActionPanel() {
-    if (window.actionPanelOpen) { window.actionPanelOpen = false; return }
+    if (window.actionPanelOpen) {
+      window.actionPanelOpen = false
+      window.flushScreenshotRefresh()
+      return
+    }
     window.actions = window.actionsForSelected()
     window.actionPanelOpen = window.actions.length > 0
     if (actionPanel.item) actionPanel.item.filter = ""
@@ -749,11 +767,19 @@ PanelWindow {
   }
 
   function handleEscape(shift) {
-    if (window.alert) { window.alert = null; return }
+    if (window.alert) {
+      window.alert = null
+      window.flushScreenshotRefresh()
+      return
+    }
     if (window.aboutOpen) { window.aboutOpen = false; return }
     if (window.dropdownOpen) { window.dropdownOpen = false; return }
     if (window.toastPanelOpen) { window.toggleToastPanel(); return }
-    if (window.actionPanelOpen) { window.actionPanelOpen = false; return }
+    if (window.actionPanelOpen) {
+      window.actionPanelOpen = false
+      window.flushScreenshotRefresh()
+      return
+    }
     if (window.argFocus >= 0 && !shift) { window.argFocus = -1; return }
     if (shift) { window.popToRoot(); return }
     if (window.general.escapeKeyBehavior === "close-and-pop-to-root") {
@@ -806,8 +832,10 @@ PanelWindow {
     var enter = key === Qt.Key_Return || key === Qt.Key_Enter
 
     if (window.alert) {
-      if (key === Qt.Key_Escape) window.alert = null
-      else if (enter) window.confirmAlert()
+      if (key === Qt.Key_Escape) {
+        window.alert = null
+        window.flushScreenshotRefresh()
+      } else if (enter) window.confirmAlert()
       return true
     }
     if (key === Qt.Key_Escape) { window.handleEscape(shift); return true }
@@ -836,7 +864,11 @@ PanelWindow {
       return window.handlePopupKey(event, toastPanel.item, ctrl, alt)
     }
     if (window.actionPanelOpen) {
-      if (window.isActionPanelKey(ctrl, alt, shift, key)) { window.actionPanelOpen = false; return true }
+      if (window.isActionPanelKey(ctrl, alt, shift, key)) {
+        window.actionPanelOpen = false
+        window.flushScreenshotRefresh()
+        return true
+      }
       return window.handlePopupKey(event, actionPanel.item, ctrl, alt)
     }
 
@@ -904,9 +936,20 @@ PanelWindow {
     // Exchange rates or zone offsets arrived: re-evaluate a calculation on screen.
     function onCalculatorRevisionChanged() { if (window.shown && !window.actionPanelOpen && window.query) window.rebuild(false) }
     // A copy, pin or delete: refresh an open Clipboard History.
-    function onNotification(method) {
+    function onNotification(method, data) {
+      if (method === "screenshots.trashed") {
+        if (window.shown) window.showToast("success", "Moved to Trash")
+        else window.hud("Moved to Trash")
+        return
+      }
+      if (method === "screenshots.trashFailed") {
+        if (window.shown) window.showToast("failure", data && data.message ? String(data.message) : "Could not move screenshot to Trash")
+        return
+      }
       if (method === "screenshots.changed") {
-        if (window.shown && window.screenshotGrid && !window.actionPanelOpen && !window.alert) window.rebuild(false)
+        if (!window.shown || !window.screenshotGrid) return
+        if (window.actionPanelOpen || window.alert) window.screenshotRefreshPending = true
+        else window.rebuild(false)
         return
       }
       if (method !== "clipboard.stateChanged" && method !== "themes.changed") return
@@ -1461,7 +1504,7 @@ PanelWindow {
         look: window.look
         zoom: window.zoom
         onConfirmed: window.confirmAlert()
-        onCancelled: window.alert = null
+        onCancelled: { window.alert = null; window.flushScreenshotRefresh() }
       }
     }
   }

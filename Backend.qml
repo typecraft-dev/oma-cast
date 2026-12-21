@@ -32,6 +32,7 @@ Item {
   // Whether the launcher window holds the keyboard; AppFocuser waits for it
   // to let go before focusing an app's window.
   property bool launcherHasKeyboard: false
+  property var trashQueue: []
 
   property var config: Schema.withConfigDefaults(null)
   property bool directoriesReady: false
@@ -436,6 +437,39 @@ Item {
     return null
   }
 
+  function startTrash(path) {
+    trashProc.path = String(path || "")
+    trashProc.command = ["gio", "trash", "--", trashProc.path]
+    trashProc.running = true
+  }
+
+  function queueTrash(path) {
+    var value = String(path || "")
+    if (!value) throw new Error("No screenshot path")
+    if (trashProc.running) {
+      backend.trashQueue = backend.trashQueue.concat([value])
+      return
+    }
+    backend.startTrash(value)
+  }
+
+  function finishTrash(exitCode, exitStatus) {
+    var path = trashProc.path
+    trashProc.path = ""
+    if (exitCode === 0 && exitStatus === 0) {
+      screenshotsService.remove(path)
+      backend.emit("screenshots.trashed", { path: path })
+    } else {
+      backend.log("warning", "screenshots", "could not move screenshot to Trash", { path: path, exitCode: exitCode, exitStatus: exitStatus })
+      backend.emit("screenshots.trashFailed", { message: "Could not move screenshot to Trash" })
+    }
+    if (backend.trashQueue.length > 0) {
+      var next = backend.trashQueue[0]
+      backend.trashQueue = backend.trashQueue.slice(1)
+      backend.startTrash(next)
+    }
+  }
+
   function screenshotAction(action, id) {
     var entry = backend.screenshotEntry(id)
     if (!entry) throw new Error("No such screenshot")
@@ -455,9 +489,8 @@ Item {
         clipboard.copy(entry.path)
         return { close: true, hud: "Copied to Clipboard" }
       case "delete-screenshot":
-        Util.execArgv(["gio", "trash", "--", entry.path])
-        screenshotsService.remove(entry.path)
-        return { toast: { style: "success", title: "Moved to Trash" } }
+        backend.queueTrash(entry.path)
+        return {}
     }
     throw new Error("Unknown action " + action)
   }
@@ -977,6 +1010,12 @@ Item {
     omarchyDir: Quickshell.env("OMARCHY_SCREENSHOT_DIR") || ""
     onRevisionChanged: backend.emit("screenshots.changed", null)
     onMessage: function(level, text, metadata) { backend.log(level, "screenshots", text, metadata) }
+  }
+
+  Process {
+    id: trashProc
+    property string path: ""
+    onExited: function(exitCode, exitStatus) { backend.finishTrash(exitCode, exitStatus) }
   }
 
   ScriptCommandSource {
