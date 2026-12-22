@@ -5,7 +5,7 @@
 //   arithmetic      2+2, 3(4+5), 2^10, 5!, 10 mod 3, sqrt 16, sin(30°), 2pi
 //   percentages     20% of 50, 20% off 50, 20% on 50, $30 + 20%, 50 as a % of 200
 //   units           5 ft to cm, 60 mph in km/h, 1 GiB to MB, 100 °F to °C, 16px to rem
-//   currencies      10 usd to eur, €30 in £, $5k + 10%   (env.rates, ECB via frankfurter)
+//   currencies      10 usd to eur, €30 in £, $5k + 10%   (env.rates, frankfurter.dev v2)
 //   dates           3 days from now, christmas - today, days until dec 25, 2 weeks ago
 //   time zones      time in tokyo, tokyo time, 3pm london to new york   (env.zones)
 //   bases           255 to hex, 0xff + 1, 10 in binary
@@ -254,8 +254,8 @@ def(["pt"], ["point", "points"], { P: 1 }, 4 / 3)
 var REM = def(["rem"], ["rem", "rems"], { P: 1 }, 16)
 var EM = def(["em"], ["em", "ems"], { P: 1 }, 16)
 
-// Currencies: ECB reference rates (frankfurter.app). factor is resolved per
-// call from env.rates, so it is 0 here.
+// Currencies: fiat codes served by frankfurter.dev v2. factor is resolved
+// per call from env.rates, so it is 0 here.
 var CURRENCIES = {
   USD: { symbol: "$", names: ["dollar", "dollars", "us dollar", "us dollars", "buck", "bucks", "usd"] },
   EUR: { symbol: "€", names: ["euro", "euros", "eur"] },
@@ -276,24 +276,193 @@ var CURRENCIES = {
   SEK: { symbol: "", names: ["swedish krona", "swedish kronor", "sek"] },
   NOK: { symbol: "", names: ["norwegian krone", "norwegian kroner", "nok"] },
   DKK: { symbol: "", names: ["danish krone", "danish kroner", "dkk"] },
-  PLN: { symbol: "", names: ["zloty", "zlotys", "polish zloty", "pln"] },
+  PLN: { symbol: "", names: ["zloty", "zlotys", "polish zloty", "polish złoty", "złoty", "pln"] },
   CZK: { symbol: "", names: ["koruna", "czech koruna", "czk"] },
   HUF: { symbol: "", names: ["forint", "forints", "huf"], decimals: 0 },
   RON: { symbol: "", names: ["leu", "lei", "romanian leu", "ron"] },
-  ISK: { symbol: "", names: ["icelandic krona", "isk"], decimals: 0 },
+  ISK: { symbol: "", names: ["icelandic krona", "icelandic króna", "icelandic kronur", "isk"], decimals: 0 },
   ILS: { symbol: "₪", names: ["shekel", "shekels", "ils"] },
   ZAR: { symbol: "", names: ["rand", "south african rand", "zar"] },
   THB: { symbol: "", names: ["baht", "thai baht", "thb"] },
   MYR: { symbol: "", names: ["ringgit", "myr"] },
   PHP: { symbol: "", names: ["philippine peso", "philippine pesos", "php"] },
-  IDR: { symbol: "", names: ["rupiah", "indonesian rupiah", "idr"], decimals: 0 }
+  IDR: { symbol: "", names: ["rupiah", "indonesian rupiah", "idr"], decimals: 0 },
+  AED: { symbol: "", label: "UAE Dirham", names: ["uae dirham", "uae dirhams", "united arab emirates dirham", "united arab emirates dirhams", "emirati dirham", "emirati dirhams", "dirham", "dirhams", "aed"] },
+  AFN: { symbol: "", names: ["afghan afghani", "afghani", "afghanis", "afn"] },
+  ALL: { symbol: "", names: ["albanian lek", "lek", "leke", "all"] },
+  AMD: { symbol: "֏", names: ["armenian dram", "armenian drams", "dram", "drams", "amd"] },
+  ANG: { symbol: "", names: ["antillean guilder", "antillean guilders", "netherlands antillean guilder", "netherlands antillean guilders", "ang"] },
+  AOA: { symbol: "", names: ["angolan kwanza", "kwanza", "kwanzas", "aoa"] },
+  ARS: { symbol: "", names: ["argentine peso", "argentine pesos", "ars"] },
+  AWG: { symbol: "", names: ["aruban florin", "aruban florins", "awg"] },
+  AZN: { symbol: "₼", names: ["azerbaijani manat", "azerbaijani manats", "manat", "manats", "azn"] },
+  BAM: { symbol: "", label: "Bosnia and Herzegovina Convertible Mark", names: ["convertible mark", "convertible marks", "bosnian mark", "bosnian marks", "bam"] },
+  BBD: { symbol: "", names: ["barbadian dollar", "barbadian dollars", "bbd"] },
+  BDT: { symbol: "৳", names: ["bangladeshi taka", "taka", "bdt"] },
+  BHD: { symbol: "", names: ["bahraini dinar", "bahraini dinars", "bhd"], decimals: 3 },
+  BIF: { symbol: "", names: ["burundian franc", "burundian francs", "bif"], decimals: 0 },
+  BMD: { symbol: "", names: ["bermudian dollar", "bermudian dollars", "bermuda dollar", "bermuda dollars", "bmd"] },
+  BND: { symbol: "", names: ["brunei dollar", "brunei dollars", "bnd"] },
+  BOB: { symbol: "", names: ["bolivian boliviano", "boliviano", "bolivianos", "bob"] },
+  BSD: { symbol: "", names: ["bahamian dollar", "bahamian dollars", "bsd"] },
+  BTN: { symbol: "", names: ["bhutanese ngultrum", "ngultrum", "btn"] },
+  BWP: { symbol: "", names: ["botswana pula", "pula", "bwp"] },
+  BYN: { symbol: "", names: ["belarusian ruble", "belarusian rubles", "byn"] },
+  BZD: { symbol: "", names: ["belize dollar", "belize dollars", "bzd"] },
+  CDF: { symbol: "", names: ["congolese franc", "congolese francs", "cdf"] },
+  CLP: { symbol: "", names: ["chilean peso", "chilean pesos", "clp"], decimals: 0 },
+  CMD: { symbol: "", label: "COMESA Dollar", names: ["comesa dollar", "comesa dollars", "cmd"] },
+  CNH: { symbol: "", names: ["offshore yuan", "offshore renminbi", "cnh"] },
+  COP: { symbol: "", names: ["colombian peso", "colombian pesos", "cop"] },
+  CRC: { symbol: "", names: ["costa rican colon", "costa rican colón", "costa rican colones", "colón", "crc"] },
+  CUP: { symbol: "", names: ["cuban peso", "cuban pesos"] },
+  CVE: { symbol: "", names: ["cape verdean escudo", "cape verdean escudos", "escudo", "escudos", "cve"] },
+  DJF: { symbol: "", names: ["djiboutian franc", "djiboutian francs", "djf"], decimals: 0 },
+  DOP: { symbol: "", names: ["dominican peso", "dominican pesos", "dop"] },
+  DZD: { symbol: "", names: ["algerian dinar", "algerian dinars", "dzd"] },
+  EGP: { symbol: "", names: ["egyptian pound", "egyptian pounds", "egp"] },
+  ERN: { symbol: "", names: ["eritrean nakfa", "nakfa", "ern"] },
+  ETB: { symbol: "", names: ["ethiopian birr", "birr", "etb"] },
+  FJD: { symbol: "", names: ["fijian dollar", "fijian dollars", "fjd"] },
+  FKP: { symbol: "", names: ["falkland pound", "falkland pounds", "fkp"] },
+  GEL: { symbol: "₾", names: ["georgian lari", "lari", "gel"] },
+  GGP: { symbol: "", names: ["guernsey pound", "guernsey pounds", "ggp"] },
+  GHS: { symbol: "₵", names: ["ghanaian cedi", "ghanaian cedis", "cedi", "cedis", "ghs"] },
+  GIP: { symbol: "", names: ["gibraltar pound", "gibraltar pounds", "gip"] },
+  GMD: { symbol: "", names: ["gambian dalasi", "dalasi", "gmd"] },
+  GNF: { symbol: "", names: ["guinean franc", "guinean francs", "gnf"], decimals: 0 },
+  GTQ: { symbol: "", names: ["guatemalan quetzal", "quetzal", "quetzales", "gtq"] },
+  GYD: { symbol: "", names: ["guyanese dollar", "guyanese dollars", "gyd"] },
+  HNL: { symbol: "", names: ["honduran lempira", "lempira", "lempiras", "hnl"] },
+  HTG: { symbol: "", names: ["haitian gourde", "gourde", "gourdes", "htg"] },
+  IMP: { symbol: "", names: ["manx pound", "manx pounds", "isle of man pound", "isle of man pounds", "imp"] },
+  IQD: { symbol: "", names: ["iraqi dinar", "iraqi dinars", "iqd"], decimals: 3 },
+  IRR: { symbol: "", names: ["iranian rial", "iranian rials", "irr"] },
+  JEP: { symbol: "", names: ["jersey pound", "jersey pounds", "jep"] },
+  JMD: { symbol: "", names: ["jamaican dollar", "jamaican dollars", "jmd"] },
+  JOD: { symbol: "", names: ["jordanian dinar", "jordanian dinars", "jod"], decimals: 3 },
+  KES: { symbol: "", names: ["kenyan shilling", "kenyan shillings", "kes"] },
+  KGS: { symbol: "", names: ["kyrgyzstani som", "kyrgyz som", "kgs"] },
+  KHR: { symbol: "៛", names: ["cambodian riel", "riel", "riels", "khr"] },
+  KMF: { symbol: "", names: ["comorian franc", "comorian francs", "kmf"], decimals: 0 },
+  KPW: { symbol: "", names: ["north korean won", "kpw"] },
+  KWD: { symbol: "", names: ["kuwaiti dinar", "kuwaiti dinars", "kwd"], decimals: 3 },
+  KYD: { symbol: "", names: ["cayman dollar", "cayman dollars", "cayman islands dollar", "cayman islands dollars", "kyd"] },
+  KZT: { symbol: "₸", names: ["kazakhstani tenge", "tenge", "kzt"] },
+  LAK: { symbol: "₭", names: ["lao kip", "kip", "lak"] },
+  LBP: { symbol: "", names: ["lebanese pound", "lebanese pounds", "lbp"] },
+  LKR: { symbol: "", names: ["sri lankan rupee", "sri lankan rupees", "lkr"] },
+  LRD: { symbol: "", names: ["liberian dollar", "liberian dollars", "lrd"] },
+  LSL: { symbol: "", names: ["lesotho loti", "loti", "maloti", "lsl"] },
+  LYD: { symbol: "", names: ["libyan dinar", "libyan dinars", "lyd"], decimals: 3 },
+  MAD: { symbol: "", names: ["moroccan dirham", "moroccan dirhams", "mad"] },
+  MDL: { symbol: "", names: ["moldovan leu", "moldovan lei", "mdl"] },
+  MGA: { symbol: "", names: ["malagasy ariary", "ariary", "mga"] },
+  MKD: { symbol: "", names: ["macedonian denar", "denar", "denari", "mkd"] },
+  MMK: { symbol: "", names: ["myanmar kyat", "kyat", "kyats", "mmk"] },
+  MNT: { symbol: "₮", names: ["mongolian tugrik", "mongolian tögrög", "tugrik", "togrog", "tögrög", "mnt"] },
+  MOP: { symbol: "", names: ["macanese pataca", "pataca", "patacas", "mop"] },
+  MRU: { symbol: "", names: ["mauritanian ouguiya", "ouguiya", "mru"] },
+  MUR: { symbol: "", names: ["mauritian rupee", "mauritian rupees", "mur"] },
+  MVR: { symbol: "", names: ["maldivian rufiyaa", "rufiyaa", "mvr"] },
+  MWK: { symbol: "", names: ["malawian kwacha", "mwk"] },
+  MZN: { symbol: "", names: ["mozambican metical", "metical", "meticais", "mzn"] },
+  NAD: { symbol: "", names: ["namibian dollar", "namibian dollars", "nad"] },
+  NGN: { symbol: "₦", names: ["nigerian naira", "naira", "nairas", "ngn"] },
+  NIO: { symbol: "", names: ["nicaraguan cordoba", "nicaraguan córdoba", "cordoba", "cordobas", "córdoba", "córdobas", "nio"] },
+  NPR: { symbol: "", names: ["nepalese rupee", "nepalese rupees", "npr"] },
+  OMR: { symbol: "", names: ["omani rial", "omani rials", "omr"], decimals: 3 },
+  PAB: { symbol: "", names: ["panamanian balboa", "balboa", "balboas", "pab"] },
+  PEN: { symbol: "", names: ["peruvian sol", "peruvian soles", "sol", "soles", "pen"] },
+  PGK: { symbol: "", label: "Papua New Guinean Kina", names: ["papua new guinean kina", "kina", "pgk"] },
+  PKR: { symbol: "", names: ["pakistani rupee", "pakistani rupees", "pkr"] },
+  PYG: { symbol: "₲", names: ["paraguayan guarani", "paraguayan guaraní", "guarani", "guaranis", "guaraní", "pyg"], decimals: 0 },
+  QAR: { symbol: "", names: ["qatari riyal", "qatari riyals", "qar"] },
+  RSD: { symbol: "", names: ["serbian dinar", "serbian dinars", "rsd"] },
+  RUB: { symbol: "₽", names: ["russian ruble", "russian rubles", "ruble", "rubles", "rub"] },
+  RWF: { symbol: "", names: ["rwandan franc", "rwandan francs", "rwf"], decimals: 0 },
+  SAR: { symbol: "", names: ["saudi riyal", "saudi riyals", "sar"] },
+  SBD: { symbol: "", label: "Solomon Islands Dollar", names: ["solomon islands dollar", "solomon islands dollars", "solomon dollar", "solomon dollars", "sbd"] },
+  SCR: { symbol: "", names: ["seychellois rupee", "seychellois rupees", "scr"] },
+  SDG: { symbol: "", names: ["sudanese pound", "sudanese pounds", "sdg"] },
+  SHP: { symbol: "", names: ["saint helena pound", "saint helena pounds", "shp"] },
+  SLE: { symbol: "", names: ["new leone", "new leones", "leone", "leones", "sle"] },
+  SOS: { symbol: "", names: ["somali shilling", "somali shillings", "sos"] },
+  SRD: { symbol: "", names: ["surinamese dollar", "surinamese dollars", "srd"] },
+  SSP: { symbol: "", names: ["south sudanese pound", "south sudanese pounds", "ssp"] },
+  STN: { symbol: "", label: "São Tomé and Príncipe Dobra", names: ["dobra", "dobras", "stn"] },
+  SVC: { symbol: "", names: ["salvadoran colon", "salvadoran colón", "salvadoran colones", "svc"] },
+  SYP: { symbol: "", names: ["syrian pound", "syrian pounds", "syp"] },
+  SZL: { symbol: "", names: ["swazi lilangeni", "lilangeni", "emalangeni", "szl"] },
+  TJS: { symbol: "", names: ["tajikistani somoni", "somoni", "tjs"] },
+  TMT: { symbol: "", names: ["turkmenistani manat", "turkmenistani manats", "turkmen manat", "turkmen manats", "tmt"] },
+  TND: { symbol: "", names: ["tunisian dinar", "tunisian dinars", "tnd"], decimals: 3 },
+  TOP: { symbol: "", names: ["tongan paanga", "tongan paʻanga", "paanga", "top"] },
+  TTD: { symbol: "", label: "Trinidad and Tobago Dollar", names: ["trinidad and tobago dollar", "trinidad and tobago dollars", "trinidad dollar", "trinidad dollars", "ttd"] },
+  TWD: { symbol: "", names: ["new taiwan dollar", "new taiwan dollars", "taiwan dollar", "taiwan dollars", "twd"] },
+  TZS: { symbol: "", names: ["tanzanian shilling", "tanzanian shillings", "tzs"] },
+  UAH: { symbol: "₴", names: ["ukrainian hryvnia", "ukrainian hryvnias", "hryvnia", "hryvnias", "uah"] },
+  UGX: { symbol: "", names: ["ugandan shilling", "ugandan shillings", "ugx"], decimals: 0 },
+  UYU: { symbol: "", names: ["uruguayan peso", "uruguayan pesos", "uyu"] },
+  UZS: { symbol: "", names: ["uzbekistan som", "uzbek som", "uzs"] },
+  VES: { symbol: "", names: ["venezuelan bolivar", "venezuelan bolívar", "bolivar", "bolivares", "bolívar", "bolívares", "ves"] },
+  VND: { symbol: "₫", names: ["vietnamese dong", "vietnamese đồng", "dong", "đồng", "vnd"], decimals: 0 },
+  VUV: { symbol: "", names: ["vanuatu vatu", "vatu", "vuv"], decimals: 0 },
+  WST: { symbol: "", names: ["samoan tala", "tala", "wst"] },
+  XAF: { symbol: "", label: "Central African CFA Franc", names: ["central african franc", "central african francs", "cfa franc", "cfa francs", "xaf"], decimals: 0 },
+  XCD: { symbol: "", names: ["east caribbean dollar", "east caribbean dollars", "xcd"] },
+  XCG: { symbol: "", names: ["caribbean guilder", "caribbean guilders", "xcg"] },
+  XDR: { symbol: "", names: ["special drawing rights", "sdr", "xdr"] },
+  XOF: { symbol: "", label: "West African CFA Franc", names: ["west african franc", "west african francs", "xof"], decimals: 0 },
+  XPF: { symbol: "", label: "CFP Franc", names: ["cfp franc", "cfp francs", "pacific franc", "pacific francs", "xpf"], decimals: 0 },
+  YER: { symbol: "", names: ["yemeni rial", "yemeni rials", "yer"] },
+  ZMW: { symbol: "", names: ["zambian kwacha", "zmw"] },
+  ZWG: { symbol: "", names: ["zimbabwe gold", "zig", "zwg"] }
 }
-var CURRENCY_SYMBOLS = { "$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", "₩": "KRW", "₺": "TRY", "₪": "ILS" }
+// Unambiguous single-character input symbols. ؋ (RTL), ฿ and ₱ are accepted
+// on input while displaying their ISO code on output.
+var CURRENCY_SYMBOLS = {
+  "$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", "₩": "KRW", "₺": "TRY", "₪": "ILS",
+  "₽": "RUB", "₴": "UAH", "₾": "GEL", "₸": "KZT", "₦": "NGN", "₫": "VND", "₼": "AZN", "֏": "AMD",
+  "৳": "BDT", "₵": "GHS", "₭": "LAK", "₮": "MNT", "₲": "PYG", "؋": "AFN", "៛": "KHR", "฿": "THB", "₱": "PHP"
+}
 for (var _code in CURRENCIES) {
-  var _c = CURRENCIES[_code]
-  var _cu = def([_code], [], { C: 1 }, 0, { currency: _code })
+  var _cu = def([_code], CURRENCIES[_code].names, { C: 1 }, 0, { currency: _code })
   _cu.name = _code; _cu.plural = _code
-  for (var _n = 0; _n < _c.names.length; _n++) UNIT_NAMES[_c.names[_n]] = _cu
+}
+
+// Parse and validate exchange rates from Frankfurter v2's array response
+// ([{date, base, quote, rate}, ...]) or the cached object shape
+// ({base, date, rates: {CODE: perBase}}). Keeps only known fiat currencies.
+function parseRates(doc) {
+  var base = "", date = "", raw = null
+  if (Array.isArray(doc)) {
+    raw = {}
+    for (var i = 0; i < doc.length; i++) {
+      var row = doc[i]
+      if (!row || typeof row !== "object" || typeof row.base !== "string" || !CURRENCIES[row.base]) continue
+      if (!base) base = row.base
+      if (row.base !== base || typeof row.quote !== "string") continue
+      if (typeof row.rate === "number" && isFinite(row.rate) && row.rate > 0 && CURRENCIES[row.quote] && row.quote !== base) {
+        raw[row.quote] = row.rate
+        if (typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date) && row.date > date) date = row.date
+      }
+    }
+  } else if (doc && typeof doc === "object" && typeof doc.base === "string" && doc.rates && typeof doc.rates === "object") {
+    base = doc.base
+    date = typeof doc.date === "string" ? doc.date : ""
+    raw = doc.rates
+  }
+  if (!base || !CURRENCIES[base] || !raw) return null
+  var out = {}, count = 0
+  for (var code in CURRENCIES) {
+    var r = raw[code]
+    if (code !== base && typeof r === "number" && isFinite(r) && r > 0) {
+      out[code] = r
+      count++
+    }
+  }
+  return count > 0 ? { base: base, date: date, rates: out } : null
 }
 
 // Words that read as units only right after a number ("5 in", "3 d").
@@ -463,7 +632,7 @@ function lex(input) {
     if (ch === "−" || ch === "–") { tokens.push({ t: "op", v: "-" }); i++; continue }
     if (ch === "²" || ch === "³") { tokens.push({ t: "op", v: ch }); i++; continue }
     if (ch === "√") { tokens.push({ t: "id", v: "sqrt" }); i++; continue }
-    if ((m = /^[A-Za-zµμπτφΩÀ-ÖØ-öø-ÿ_][A-Za-z0-9µμÀ-ÖØ-öø-ÿ_]*(?:'s)?/.exec(rest))) { tokens.push({ t: "id", v: m[0] }); i += m[0].length; continue }
+    if ((m = /^[A-Za-zµμπτφΩÀ-ÖØ-öø-ÿ\u0100-\u017F\u1E00-\u1EFF_][A-Za-z0-9µμÀ-ÖØ-öø-ÿ\u0100-\u017F\u1E00-\u1EFF\u02BB_]*(?:'s)?/.exec(rest))) { tokens.push({ t: "id", v: m[0] }); i += m[0].length; continue }
     throw new CalcError("unexpected " + ch)
   }
   return tokens
@@ -720,7 +889,7 @@ Parser.prototype.matchUnit = function(afterNumber) {
   if (!t) return null
   if (t.t === "cur") return { unit: UNITS[t.v], len: 1 }
   if (t.t !== "id") return null
-  for (var n = 3; n >= 1; n--) {
+  for (var n = 4; n >= 1; n--) {
     var words = []
     for (var k = 0; k < n; k++) {
       var w = this.peek(k)
@@ -863,9 +1032,17 @@ Parser.prototype.parseTarget = function(value) {
     this.state.kind = "percentage"
     return pct(value.n)
   }
-  var u = this.parseUnit(true)
+  var u = null
+  if (value.type === "num" && value.unit && value.unit.currency && t.t === "id" && /^[a-z]{3}$/i.test(t.v)
+      && UNITS[t.v.toUpperCase()] && UNITS[t.v.toUpperCase()].currency && this.tokens.length === this.i + 1) {
+    this.i++
+    u = { unit: UNITS[t.v.toUpperCase()], scale: 1 }
+  } else {
+    u = this.parseUnit(true)
+  }
   if (!u) throw new CalcError("unknown target")
   if (value.type !== "num") throw new CalcError("cannot convert")
+  if (value.bare && value.n === 1 && u.scale === 1 && value.unit === u.unit) throw new CalcError("identity bare unit")
   this.state.kind = u.unit.currency ? "currency" : "conversion"
   this.state.fromUnit = value.unit
   this.state.toUnit = u.unit
@@ -1084,7 +1261,7 @@ Parser.prototype.parsePrimary = function() {
     // A unit alone is one of it: "kg to lb", "mile in km". [D]
     this.i--
     var lone = this.parseUnit(false)
-    if (lone) return num(lone.scale, lone.unit)
+    if (lone) { var bare = num(lone.scale, lone.unit); bare.bare = true; return bare }
     this.i++
   }
   throw new CalcError("unexpected " + (t.v === undefined ? t.t : t.v))
@@ -1239,6 +1416,7 @@ function present(v, state) {
     var c = CURRENCIES[v.unit.currency]
     var places = c.decimals === undefined ? 2 : c.decimals
     var amount = fixed(v.n, places)
+    if (v.n !== 0 && parseFloat(amount) === 0) amount = trimMeasure(v.n)
     var shown = c.symbol ? (amount.charAt(0) === "-" ? "-" + c.symbol + group(amount.slice(1)) : c.symbol + group(amount)) : group(amount) + " " + v.unit.currency
     return { display: shown, copy: shown.replace(/,/g, ""), caption: currencyName(v.unit.currency) }
   }
@@ -1252,6 +1430,7 @@ function present(v, state) {
 
 function currencyName(code) {
   var c = CURRENCIES[code]
+  if (c.label) return c.label + " (" + code + ")"
   var name = c.names.filter(function(n) { return n.indexOf(" ") > 0 })[0] || c.names[0]
   return titleCase(name).replace(/^Us /, "US ") + " (" + code + ")"
 }
@@ -1404,6 +1583,7 @@ if (typeof module !== "undefined") {
     HISTORY_LIMIT: HISTORY_LIMIT,
     HISTORY_MAX_AGE_MS: HISTORY_MAX_AGE_MS,
     CURRENCIES: CURRENCIES,
-    UNITS: UNITS
+    UNITS: UNITS,
+    parseRates: parseRates
   }
 }
