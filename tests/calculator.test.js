@@ -82,6 +82,61 @@ test("currencies use the rates and need them only to convert", () => {
   assert.equal(result("$30 + 20%", Object.assign({}, env, { rates: null })), "$36.00")
 })
 
+test("non-ECB currencies, symbols, decimals and unit collisions", () => {
+  const v2Rates = C.parseRates([
+    { date: "2026-12-21", base: "EUR", quote: "BTC", rate: 0.00001 },
+    { date: "2026-12-21", base: "EUR", quote: "XAU", rate: 0.0003 },
+    { date: "2026-12-22", base: "EUR", quote: "USD", rate: 1.1 },
+    { date: "2026-12-22", base: "EUR", quote: "DOP", rate: 68.2 },
+    { date: "2026-12-22", base: "EUR", quote: "GEL", rate: 2.97 },
+    { date: "2026-12-22", base: "EUR", quote: "RUB", rate: 110 },
+    { date: "2026-12-22", base: "EUR", quote: "AED", rate: 4.04 },
+    { date: "2026-12-22", base: "EUR", quote: "CUP", rate: 26.4 },
+    { date: "2026-12-22", base: "EUR", quote: "CLP", rate: 1100 },
+    { date: "2026-12-22", base: "EUR", quote: "KWD", rate: 0.33 }
+  ])
+  const v2Env = Object.assign({}, env, { rates: v2Rates })
+  assert.equal(result("100 usd to dop", v2Env), "6,200.00 DOP")
+  assert.equal(result("500 dominican pesos to usd", v2Env), "$8.06")
+  assert.equal(C.evaluate("100 usd to dop", v2Env).resultCaption, "Dominican Peso (DOP)")
+  assert.equal(result("100 usd to gel", v2Env), "₾270.00")
+  assert.equal(result("₾270 to usd", v2Env), "$100.00")
+  assert.equal(result("₽5500 to eur", v2Env), "€50.00")
+  assert.equal(C.evaluate("100 usd to aed", v2Env).resultCaption, "UAE Dirham (AED)")
+  assert.equal(result("1 eur to clp", v2Env), "1,100 CLP", "zero-decimal fiat currency")
+  assert.equal(result("1 eur to kwd", v2Env), "0.330 KWD", "three-decimal fiat currency")
+  assert.equal(result("1 cup to ml", v2Env), "236.5882 mL", "lowercase cup remains a volume unit")
+  assert.equal(result("100 usd to CUP", v2Env), "2,400.00 CUP", "uppercase CUP converts Cuban Peso")
+  assert.equal(result("2400 cuban pesos to usd", v2Env), "$100.00")
+  assert.equal(C.evaluate("1 btc to usd", v2Env), null, "crypto codes are ignored")
+})
+
+test("parseRates accepts Frankfurter v2 arrays and cached objects while rejecting bad rows", () => {
+  const fromV2 = C.parseRates([
+    { date: "2026-12-21", base: "EUR", quote: "USD", rate: 1.1 },
+    { date: "2026-12-22", base: "EUR", quote: "DOP", rate: 68.2 },
+    { date: "2026-12-22", base: "USD", quote: "GBP", rate: 0.8 },
+    { date: "2026-12-22", base: "EUR", quote: "EUR", rate: 1 },
+    { date: "2026-12-22", base: "EUR", quote: "BTC", rate: 0.00001 },
+    { date: "2026-12-22", base: "EUR", quote: "GEL", rate: -2 },
+    { date: "2026-12-22", base: "EUR", quote: "RUB", rate: Infinity },
+    { date: "2026-12-22", base: "EUR", quote: "UAH", rate: "45" },
+    null
+  ])
+  assert.deepEqual(fromV2, { base: "EUR", date: "2026-12-22", rates: { USD: 1.1, DOP: 68.2 } })
+
+  const fromCache = C.parseRates({
+    base: "EUR",
+    date: "2026-12-20",
+    rates: { USD: 1.1, GEL: 2.97, BTC: 0.00001, JPY: 0, EUR: 1 }
+  })
+  assert.deepEqual(fromCache, { base: "EUR", date: "2026-12-20", rates: { USD: 1.1, GEL: 2.97 } })
+
+  for (const bad of [null, {}, [], [{ base: "EUR", quote: "BTC", rate: 1 }], { base: "XXX", rates: { USD: 1 } }, { base: "EUR", rates: {} }]) {
+    assert.equal(C.parseRates(bad), null)
+  }
+})
+
 test("dates and durations", () => {
   assert.equal(result("3 days from now"), "Thursday, 22 October 2026 at 4:06 PM")
   assert.equal(result("2 weeks ago"), "Monday, 5 October 2026 at 4:06 PM")
