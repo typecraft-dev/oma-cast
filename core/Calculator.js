@@ -632,7 +632,7 @@ function lex(input) {
     if (ch === "−" || ch === "–") { tokens.push({ t: "op", v: "-" }); i++; continue }
     if (ch === "²" || ch === "³") { tokens.push({ t: "op", v: ch }); i++; continue }
     if (ch === "√") { tokens.push({ t: "id", v: "sqrt" }); i++; continue }
-    if ((m = /^[A-Za-zµμπτφΩÀ-ÖØ-öø-ÿ_][A-Za-z0-9µμÀ-ÖØ-öø-ÿ_]*(?:'s)?/.exec(rest))) { tokens.push({ t: "id", v: m[0] }); i += m[0].length; continue }
+    if ((m = /^[A-Za-zµμπτφΩÀ-ÖØ-öø-ÿ\u0100-\u017F\u1E00-\u1EFF_][A-Za-z0-9µμÀ-ÖØ-öø-ÿ\u0100-\u017F\u1E00-\u1EFF\u02BB_]*(?:'s)?/.exec(rest))) { tokens.push({ t: "id", v: m[0] }); i += m[0].length; continue }
     throw new CalcError("unexpected " + ch)
   }
   return tokens
@@ -1042,7 +1042,7 @@ Parser.prototype.parseTarget = function(value) {
   }
   if (!u) throw new CalcError("unknown target")
   if (value.type !== "num") throw new CalcError("cannot convert")
-  if (value.bare && value.unit === u.unit) throw new CalcError("identity bare unit")
+  if (value.bare && value.n === 1 && u.scale === 1 && value.unit === u.unit) throw new CalcError("identity bare unit")
   this.state.kind = u.unit.currency ? "currency" : "conversion"
   this.state.fromUnit = value.unit
   this.state.toUnit = u.unit
