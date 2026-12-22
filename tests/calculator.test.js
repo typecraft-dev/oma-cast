@@ -91,9 +91,16 @@ test("non-ECB currencies, symbols, decimals and unit collisions", () => {
     { date: "2026-12-22", base: "EUR", quote: "GEL", rate: 2.97 },
     { date: "2026-12-22", base: "EUR", quote: "RUB", rate: 110 },
     { date: "2026-12-22", base: "EUR", quote: "AED", rate: 4.04 },
+    { date: "2026-12-22", base: "EUR", quote: "AFN", rate: 77 },
+    { date: "2026-12-22", base: "EUR", quote: "IRR", rate: 46200 },
+    { date: "2026-12-22", base: "EUR", quote: "ALL", rate: 99 },
     { date: "2026-12-22", base: "EUR", quote: "CUP", rate: 26.4 },
     { date: "2026-12-22", base: "EUR", quote: "CLP", rate: 1100 },
-    { date: "2026-12-22", base: "EUR", quote: "KWD", rate: 0.33 }
+    { date: "2026-12-22", base: "EUR", quote: "KWD", rate: 0.33 },
+    { date: "2026-12-22", base: "EUR", quote: "XAF", rate: 655.957 },
+    { date: "2026-12-22", base: "EUR", quote: "TWD", rate: 35.2 },
+    { date: "2026-12-22", base: "EUR", quote: "CRC", rate: 550 },
+    { date: "2026-12-22", base: "EUR", quote: "IMP", rate: 0.88 }
   ])
   const v2Env = Object.assign({}, env, { rates: v2Rates })
   assert.equal(result("100 usd to dop", v2Env), "6,200.00 DOP")
@@ -102,12 +109,22 @@ test("non-ECB currencies, symbols, decimals and unit collisions", () => {
   assert.equal(result("100 usd to gel", v2Env), "₾270.00")
   assert.equal(result("₾270 to usd", v2Env), "$100.00")
   assert.equal(result("₽5500 to eur", v2Env), "€50.00")
+  assert.equal(result("100 usd to afn", v2Env), "7,000.00 AFN", "RTL symbol omitted on output")
+  assert.equal(result("؋7000 to usd", v2Env), "$100.00", "RTL symbol still accepted on input")
+  assert.equal(result("100 irr to usd", v2Env), "$0.002381", "non-zero weak currencies do not round to $0.00")
+  assert.equal(result("0 usd to eur", v2Env), "€0.00", "exact zero stays formatted to currency decimals")
+  assert.equal(result("655.957 cfa francs to eur", v2Env), "€1.00")
+  assert.equal(result("352 new taiwan dollars to eur", v2Env), "€10.00")
+  assert.equal(result("550 costa rican colón to eur", v2Env), "€1.00")
+  assert.equal(result("88 isle of man pounds to eur", v2Env), "€100.00")
   assert.equal(C.evaluate("100 usd to aed", v2Env).resultCaption, "UAE Dirham (AED)")
   assert.equal(result("1 eur to clp", v2Env), "1,100 CLP", "zero-decimal fiat currency")
   assert.equal(result("1 eur to kwd", v2Env), "0.330 KWD", "three-decimal fiat currency")
   assert.equal(result("1 cup to ml", v2Env), "236.5882 mL", "lowercase cup remains a volume unit")
   assert.equal(result("100 usd to CUP", v2Env), "2,400.00 CUP", "uppercase CUP converts Cuban Peso")
+  assert.equal(result("100 usd to cup", v2Env), "2,400.00 CUP", "lowercase cup target converts currency")
   assert.equal(result("2400 cuban pesos to usd", v2Env), "$100.00")
+  assert.equal(C.evaluate("all in all", v2Env), null, "bare identity word pair yields no row")
   assert.equal(C.evaluate("1 btc to usd", v2Env), null, "crypto codes are ignored")
 })
 

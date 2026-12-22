@@ -38,10 +38,6 @@ Item {
       data.fetchRates()
   }
 
-  function validRates(doc) {
-    return Calculator.parseRates(doc)
-  }
-
   function fetchRates() {
     data.ratesTriedAt = Date.now()
     var xhr = new XMLHttpRequest()
@@ -52,7 +48,7 @@ Item {
       data.request = null
       requestTimeout.stop()
       var parsed = null
-      try { parsed = xhr.status === 200 ? data.validRates(JSON.parse(xhr.responseText)) : null } catch (e) { parsed = null }
+      try { parsed = xhr.status === 200 ? Calculator.parseRates(JSON.parse(xhr.responseText)) : null } catch (e) { parsed = null }
       if (!parsed) {
         data.message("warning", "could not fetch exchange rates", { status: xhr.status })
         return
@@ -87,7 +83,7 @@ Item {
     onLoaded: {
       try {
         var doc = JSON.parse(text())
-        var parsed = data.validRates(doc)
+        var parsed = Calculator.parseRates(doc)
         if (parsed) {
           data.rates = parsed
           // Upgrade pre-v2 caches on the next refresh while keeping them usable offline.
