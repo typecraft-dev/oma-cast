@@ -84,6 +84,10 @@ function pushSearchHistory(history, query) {
   return list.slice(0, SEARCH_HISTORY_LIMIT)
 }
 
+function dropSearchHistory(history, queries) {
+  return (Array.isArray(history) ? history : []).filter(function(item) { return queries.indexOf(item) < 0 })
+}
+
 var documents = {
   settings: { file: "settings.json", migrations: settingsMigrations },
   frecency: { file: "frecency.json", migrations: frecencyMigrations },
@@ -154,6 +158,7 @@ if (typeof module !== "undefined") {
     clipboardMigrations: clipboardMigrations,
     emojiMigrations: emojiMigrations,
     pushSearchHistory: pushSearchHistory,
+    dropSearchHistory: dropSearchHistory,
     SEARCH_HISTORY_LIMIT: SEARCH_HISTORY_LIMIT,
     documents: documents,
     configDefaults: configDefaults,
