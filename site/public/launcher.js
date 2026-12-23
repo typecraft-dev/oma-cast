@@ -371,6 +371,12 @@
       self.stores.calculator.update(function (doc) {
         doc.history = Calculator.pushHistory(doc.history, { id: String(Date.now()), query: entry.query, result: entry.result, copy: entry.copy, kind: entry.kind }, Date.now())
       })
+      self.stores.frecency.update(function (doc) { doc.searchHistory = Schema.pushSearchHistory(doc.searchHistory, entry.query) })
+    }
+    function remove(matches) {
+      var gone = self.stores.calculator.doc.history.filter(matches).map(function (h) { return h.query })
+      self.stores.calculator.update(function (doc) { doc.history = doc.history.filter(function (h) { return !matches(h) }) })
+      self.stores.frecency.update(function (doc) { doc.searchHistory = Schema.dropSearchHistory(doc.searchHistory, gone) })
     }
     switch (action) {
       case "open": case "copy-answer": save(); this.copyText(entry.copy); return would("Copied to Clipboard")
@@ -378,10 +384,10 @@
       case "copy-question-answer": save(); this.copyText(entry.query + " = " + entry.result); return would("Copied to Clipboard")
       case "open-history": return { push: { kind: "calculator-history", title: "Calculator History" } }
       case "delete-entry":
-        this.stores.calculator.update(function (doc) { doc.history = doc.history.filter(function (h) { return h.id !== historyId }) })
+        remove(function (h) { return h.id === historyId })
         return { toast: { style: "success", title: "Entry deleted" } }
       case "delete-all-entries":
-        this.stores.calculator.update(function (doc) { doc.history = [] })
+        remove(function () { return true })
         return { toast: { style: "success", title: "History cleared" } }
     }
     throw new Error("Unknown action " + action)

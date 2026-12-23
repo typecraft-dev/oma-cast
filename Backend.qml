@@ -187,6 +187,16 @@ Item {
         id: String(Date.now()), query: entry.query, result: entry.result, copy: entry.copy, kind: entry.kind
       }, Date.now())
     })
+    // The formula is also a query ↑ brings back, answer row and all.
+    if (frecencyStore.loaded) frecencyStore.update(function(doc) { doc.searchHistory = Schema.pushSearchHistory(doc.searchHistory, entry.query) })
+    backend.emit("calculator.historyStateChanged", null)
+  }
+
+  // Deleting a calculation takes it out of the ↑ history too.
+  function deleteCalculations(matches) {
+    var gone = calculatorStore.doc.history.filter(matches).map(function(h) { return h.query })
+    calculatorStore.update(function(doc) { doc.history = doc.history.filter(function(h) { return !matches(h) }) })
+    if (frecencyStore.loaded) frecencyStore.update(function(doc) { doc.searchHistory = Schema.dropSearchHistory(doc.searchHistory, gone) })
     backend.emit("calculator.historyStateChanged", null)
   }
 
@@ -211,12 +221,10 @@ Item {
       case "open-history":
         return { push: { kind: "calculator-history", title: "Calculator History" } }
       case "delete-entry":
-        calculatorStore.update(function(doc) { doc.history = doc.history.filter(function(h) { return h.id !== historyId }) })
-        backend.emit("calculator.historyStateChanged", null)
+        backend.deleteCalculations(function(h) { return h.id === historyId })
         return { toast: { style: "success", title: "Entry deleted" } }
       case "delete-all-entries":
-        calculatorStore.update(function(doc) { doc.history = [] })
-        backend.emit("calculator.historyStateChanged", null)
+        backend.deleteCalculations(function() { return true })
         return { toast: { style: "success", title: "History cleared" } }
     }
     throw new Error("Unknown action " + action)

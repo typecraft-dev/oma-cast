@@ -138,7 +138,8 @@ has its own engine, so there's nothing to install.
 
 `↵` copies the answer, `Ctrl+↵` pastes it into the app you came from, and `Ctrl+Shift+C` copies
 "question = answer". Each one is saved to **Calculator History** (searchable, kept for 90 days; `Ctrl+D`
-deletes an entry, `Ctrl+Shift+D` deletes all). Trig takes radians unless you add `°` or `deg`.
+deletes an entry, `Ctrl+Shift+D` deletes all), and `↑` on an empty search brings the formula back like any
+other query. Trig takes radians unless you add `°` or `deg`.
 
 Currency rates are ECB reference rates (see [network access](#dependencies-and-network-access)).
 `config.json` sets `remToPxRate` (16), `workHoursPerDay` (8) and `clockFormat` (`auto` follows your locale,
