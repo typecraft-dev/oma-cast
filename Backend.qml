@@ -43,7 +43,7 @@ Item {
   property var candidates: []
   property var candidatesById: ({})
   property int candidatesRevision: 0
-  readonly property bool loading: menuSource.loading || themeSource.loading || nativeSearch.pending !== null || emojiSearch.pending !== null
+  readonly property bool loading: menuSource.loading || themeSource.loading || nativeSearch.pending !== null || emojiSearch.pending !== null || pathProbe.pending !== null
   // Bumped when exchange rates or zone offsets arrive, so an open
   // calculator row re-evaluates.
   readonly property int calculatorRevision: (calculatorData.rates ? 1 : 0) + calculatorData.ratesFetchedAt + calculatorData.zonesAt
@@ -53,10 +53,19 @@ Item {
 
   function call(method, data) { return Rpc.call(backend.registry, method, data) }
   function callSync(method, data) { return Rpc.callSync(backend.registry, method, data) }
-  function cancelSearch() { nativeSearch.cancel(); emojiSearch.cancel() }
+  function cancelSearch() { nativeSearch.cancel(); emojiSearch.cancel(); pathProbe.cancel() }
+
+  // The file or folder the root query names, as { query, path, directory }.
+  property var queryFile: null
+  function fileFor(query) {
+    var file = backend.queryFile
+    if (!file || file.query !== String(query || "").trim()) throw new Error("No such file")
+    return file
+  }
 
   function searchAsync(data, callback) {
     nativeSearch.cancel()
+    pathProbe.cancel()
     var query = String(data && data.query || "").trim()
     var view = data && data.view
     if (query && view && view.kind === "emoji") {
@@ -69,10 +78,22 @@ Item {
       callback(backend.callSync("rootSearch.search", data))
       return
     }
+    backend.queryFile = null
+    var paths = RootSearch.pathReadings(query, backend.paths.home)
+    if (!paths.length) { backend.searchRoot(data, query, callback); return }
+    pathProbe.check(paths, function(hit) {
+      if (hit) backend.queryFile = { query: query, path: hit.path, directory: hit.directory }
+      backend.searchRoot(data, query, callback)
+    })
+  }
+
+  function searchRoot(data, query, callback) {
     nativeSearch.search(Ranker.transliterate(query.toLowerCase()), backend.searchContext().sensitivity, function(matches) {
       callback(backend.callSync("rootSearch.search", Object.assign({}, data, { fleaHits: matches })))
     })
   }
+
+  PathProbe { id: pathProbe }
 
   NativeSearch {
     id: nativeSearch
@@ -673,6 +694,8 @@ Item {
         else {
           ctx.filter = String(data && data.filter || "all")
           if (query.trim() && ctx.filter === "all") ctx.calculation = backend.calculate(query)
+          if (backend.queryFile && backend.queryFile.query === query.trim()) ctx.file = backend.queryFile
+          ctx.home = backend.paths.home
           sections = RootSearch.rootSections(backend.candidates, query, ctx, backend.deps)
         }
         if (view && view.kind === "emoji") return sections
@@ -683,6 +706,7 @@ Item {
       getActions: function(data) {
         var rowId = String(data && data.id || "")
         if (rowId === RootSearch.CALCULATOR_ID) return RootSearch.actionsFor({ kind: "calculator" })
+        if (rowId === RootSearch.FILE_ID) return RootSearch.actionsFor({ kind: "file", directory: !!(backend.queryFile && backend.queryFile.directory) })
         if (rowId.indexOf("calculator-history:") === 0) return RootSearch.actionsFor({ kind: "calculator-history" })
         if (rowId.indexOf("theme:") === 0) {
           var shown = backend.themeEntry(rowId)
@@ -711,6 +735,8 @@ Item {
           var calc = backend.calculate(String(data.query || ""))
           return calc ? RootSearch.aboutFor(RootSearch.calculatorCandidate(calc), nowMs) : []
         }
+        if (rowId === RootSearch.FILE_ID)
+          return RootSearch.aboutFor(RootSearch.fileCandidate(backend.fileFor(data.query), backend.paths.home), nowMs)
         if (rowId.indexOf("calculator-history:") === 0) {
           var entry = backend.historyEntry(rowId)
           return entry ? RootSearch.aboutFor(RootSearch.historyCandidate(entry, nowMs), nowMs) : []
@@ -748,6 +774,21 @@ Item {
         var fallback = RootSearch.FALLBACKS.filter(function(f) { return f.id === (data && data.id) })[0]
         if (fallback) {
           Util.execArgv(["omarchy-launch-browser", RootSearch.fallbackUrl(fallback, data.query)])
+          return { close: true }
+        }
+        // The path itself has to be on the opener's command line; only one
+        // that exists and that the user chose to open gets there (SPEC §2.0).
+        // Not xdg-open: it runs a Terminal=true default, such as nvim, with
+        // no terminal. gio opens one.
+        if (data && data.id === RootSearch.FILE_ID) {
+          var file = backend.fileFor(data.query)
+          var fileAction = String(data.action || "open")
+          if (fileAction === "copy-path") {
+            clipboard.copy(file.path)
+            return { close: true, hud: "Copied to Clipboard" }
+          }
+          if (fileAction !== "open" && fileAction !== "open-parent") throw new Error("Unknown action " + fileAction)
+          Util.execArgv(["gio", "open", fileAction === "open" ? file.path : RootSearch.parentFolder(file.path)])
           return { close: true }
         }
         // The calculator row is the query itself, evaluated again.
