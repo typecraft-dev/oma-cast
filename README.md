@@ -112,6 +112,9 @@ web searches at the end. `Ctrl+P` filters the root to All, Applications or Comma
   *Appearance › Windows*. Submenus open in place (search within them, `Esc` to go back), items Omarchy hides
   stay hidden, and toggles show their live ✓ state. `Ctrl+↵` opens an item in the Omarchy menu itself.
   **Omarchy Menu** opens the whole menu.
+- **Files and folders.** Paste or type a full path (`/home/you/notes.txt`, `~/Videos`, a quoted or
+  backslash-escaped path, or a `file://` address). If it exists, it's the first row: `↵` opens it in its default
+  app, `Ctrl+↵` opens the folder it's in, and `Ctrl+Shift+C` copies the path.
 - **Web search.** **Search Google** and **Search DuckDuckGo** (alias `ddg`) take a query in an argument pill:
   `Tab` into it, type, `↵`.
 - **Confirmations.** Shut Down, Restart, Log Out and Delete All Entries ask first (`↵` confirms, `Esc`

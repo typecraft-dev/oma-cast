@@ -198,3 +198,37 @@ test("actions: apps offer Open New Window on Shift+Enter", () => {
   const openNew = RS.actionsFor(app).find((a) => a.id === "open-new")
   assert.equal(openNew.shortcut, "Shift ↵")
 })
+
+test("a query reads as a path only when it is absolute, ~ or file://", () => {
+  const home = "/home/me"
+  const cases = [
+    ["/home/me/Videos/tv.png", ["/home/me/Videos/tv.png"]],
+    ["  /tmp/a b.txt ", ["/tmp/a b.txt"]],
+    ["~/Videos/tv.png", ["/home/me/Videos/tv.png"]],
+    ["~", ["/home/me"]],
+    ["'/tmp/a b.txt'", ["/tmp/a b.txt"]],
+    ['"~/a b.txt"', ["/home/me/a b.txt"]],
+    ["/tmp/a\\ b\\(1\\).txt", ["/tmp/a\\ b\\(1\\).txt", "/tmp/a b(1).txt"]],
+    ["file:///tmp/a%20b.txt", ["/tmp/a b.txt"]],
+    ["file:///tmp/100%.txt", ["/tmp/100%.txt"]],
+    ["file:///tmp/a%0Ab", []]
+  ]
+  for (const [query, paths] of cases) assert.deepEqual(RS.pathReadings(query, home), paths, query)
+  for (const query of ["", "firefox", "1/2", "a/b.txt", "~bob/x", "https://example.com/x", "/tmp/a\n/tmp/b"])
+    assert.deepEqual(RS.pathReadings(query, home), [], query)
+})
+
+test("an existing file gets the first row", () => {
+  const file = { path: "/home/me/Videos/tv.png", directory: false }
+  const c = ctx({ file, home: "/home/me" })
+  const sections = results("file:///home/me/Videos/tv.png", c)
+  assert.equal(sections[0].id, "file")
+  const row = sections[0].rows[0].candidate
+  assert.deepEqual([row.id, row.title, row.subtitle, row.typeLabel], [RS.FILE_ID, "tv.png", "~/Videos", "File"])
+  assert.equal(sections.at(-1).id, "fallback-commands")
+  assert.equal(results(file.path, ctx({ file, filter: "applications" })).some((s) => s.id === "file"), false)
+  assert.deepEqual(RS.actionsFor(row).map((a) => a.id), ["open", "open-parent", "copy-path"])
+  const folder = RS.fileCandidate({ path: "/home/meg/", directory: true }, "/home/me")
+  assert.deepEqual([folder.title, folder.subtitle, folder.typeLabel], ["meg", "/home", "Folder"])
+  assert.deepEqual(["/tmp", "/", "/a/b/"].map(RS.parentFolder), ["/", "/", "/a"])
+})

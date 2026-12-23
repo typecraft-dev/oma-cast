@@ -194,3 +194,21 @@ test("no QML hands clipboard text or prompts to a process's argv", () => {
     assert.doesNotMatch(source, /\["wl-copy"|omarchy-clipboard-paste-text"|omarchy-agent/, file)
   }
 })
+
+test("the path check reads paths on stdin and reports the first that exists", (t) => {
+  const source = fs.readFileSync(path.join(root, "services/PathProbe.qml"), "utf8")
+  const script = source.match(/property string script: '([^']*)'/)[1]
+  assert.match(source, /command: \["bash", "-c", probe\.script\]/, "no path in argv")
+  const home = tempHome(t)
+  fs.writeFileSync(home + "/a b$(x).txt", "")
+  const run = (...paths) => {
+    const r = spawnSync("bash", ["-c", script], { input: paths.join("\n") + "\n", encoding: "utf8" })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout
+  }
+  assert.equal(run(home + "/a b$(x).txt"), "0 file")
+  assert.equal(run(home + "/a\\ b", home + "/a b$(x).txt"), "1 file")
+  assert.equal(run(home, home + "/a b$(x).txt"), "0 directory")
+  assert.equal(run(home + "/missing"), "")
+  assert.equal(run("/dev/null"), "")
+})

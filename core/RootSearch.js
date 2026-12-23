@@ -260,6 +260,44 @@ function calculatorCandidate(calc) {
   }
 }
 
+// A query that is the path of an existing file or folder gets a row above
+// everything else, so pasting a path and pressing ↵ opens it. [D]
+var FILE_ID = "file:open"
+
+// The absolute paths a query could stand for, most literal first; [] when it
+// doesn't look like one. Terminals and file managers copy paths quoted,
+// backslash-escaped or as file:// URIs. PathProbe picks the one that exists.
+function pathReadings(query, home) {
+  var q = String(query || "").trim()
+  if (/[\r\n\0]/.test(q)) return []
+  var quoted = /^(['"])(.+)\1$/.exec(q)
+  if (quoted) q = quoted[2]
+  var uri = /^file:\/\/(?:localhost)?(\/.*)$/i.exec(q)
+  if (uri) {
+    try { q = decodeURIComponent(uri[1]) } catch (e) { q = uri[1] }
+    return /[\r\n\0]/.test(q) ? [] : [q]
+  }
+  if (/^~(\/|$)/.test(q) && home) q = home + q.slice(1)
+  if (q[0] !== "/") return []
+  var unescaped = q.replace(/\\(.)/g, "$1")
+  return unescaped === q ? [q] : [q, unescaped]
+}
+
+function parentFolder(path) {
+  return path.replace(/\/+$/, "").replace(/\/[^\/]*$/, "") || "/"
+}
+
+function fileCandidate(file, home) {
+  var parent = parentFolder(file.path)
+  return {
+    id: FILE_ID, type: "command", kind: "file", directory: !!file.directory, path: file.path,
+    title: file.path.replace(/\/+$/, "").split("/").pop() || "/",
+    subtitle: home && (parent === home || parent.indexOf(home + "/") === 0) ? "~" + parent.slice(home.length) : parent,
+    typeLabel: file.directory ? "Folder" : "File", glyph: file.directory ? "\uf07b" : "\uf15b",   // nf-fa-folder, nf-fa-file
+    rootSearch: { when: "searching" }
+  }
+}
+
 // One saved calculation in Calculator History.
 function historyCandidate(entry, nowMs) {
   return {
@@ -319,6 +357,8 @@ function rootSections(candidates, query, ctx, deps) {
     var searchable = decorated.filter(function(c) { return c.rootSearch.when !== "empty" })
     var results = deps.Ranker.rank(searchable, q, opts)
     var sections = []
+    var file = filtered ? null : ctx.file
+    if (file) sections.push({ id: "file", title: file.directory ? "Folder" : "File", rows: [{ candidate: fileCandidate(file, ctx.home), record: null }] })
     if (ctx.calculation && !filtered) sections.push({ id: "calculator", title: "Calculator", rows: [{ candidate: calculatorCandidate(ctx.calculation), record: null }] })
     if (results.length > 0) sections.push({ id: "results", title: "Results", rows: results })
     if (!filtered) sections.push({ id: "fallback-commands", title: "Use “" + q + "” with…", rows: fallbackRows(q) })
@@ -379,6 +419,13 @@ function actionsFor(candidate) {
       calc.push({ id: "delete-all-entries", title: "Delete All Entries", shortcut: "Ctrl Shift D", section: "delete", icon: "" })
     }
     return calc
+  }
+  if (candidate.kind === "file") {
+    return [
+      { id: "open", title: candidate.directory ? "Open Folder" : "Open File", shortcut: "↵", section: "primary", icon: "\uf35d" },
+      { id: "open-parent", title: "Open Enclosing Folder", shortcut: "Ctrl ↵", section: "primary", icon: "\uf07c" },
+      { id: "copy-path", title: "Copy Path", shortcut: "Ctrl Shift C", section: "copy", icon: "\uf0c5" }
+    ]
   }
   var primary
   var list = []
@@ -522,6 +569,10 @@ if (typeof module !== "undefined") {
     menuCandidates: menuCandidates,
     builtinCandidate: builtinCandidate,
     CALCULATOR_ID: CALCULATOR_ID,
+    FILE_ID: FILE_ID,
+    pathReadings: pathReadings,
+    parentFolder: parentFolder,
+    fileCandidate: fileCandidate,
     calculatorCandidate: calculatorCandidate,
     historyCandidate: historyCandidate,
     historySections: historySections,

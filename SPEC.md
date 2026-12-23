@@ -121,6 +121,10 @@ answers, prompts) may reach any process's argv: clipboard writes go through
 the base dirs `0700` and store files `0600` before the first atomic write, and
 repairs readable ones with `chmod go-rwx` (never broadening). Covered by
 `tests/privacy.test.js` under `umask 022`.
+Exception [D, 2026-12-22]: opening a pasted file path hands that path to
+`gio open` as an argument, since the app that opens it needs it there. Only a
+path that exists and that the user chose to open gets that far; the existence
+check (`services/PathProbe.qml`) reads its paths on stdin.
 
 The original Tauri design follows, kept for reference and for non-Omarchy targets.
 
