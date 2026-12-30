@@ -21,6 +21,7 @@ Omarchy's built-in menu is great at what it does. omacast adds what Raycast user
 * **One search for everything.** Your apps, all ~400 Omarchy menu actions (with breadcrumbs and live ✓ state), a calculator, and web-search fallbacks.
 * **Built-in commands.** Clipboard History, Emoji & Symbols, Switch Theme and Calculator History, each with an optional hotkey of its own.
 * **Finds the window you already have.** `↵` on an app focuses its open window instead of starting another one.
+* **App hotkeys.** `Ctrl+K` › **Record Hotkey** gives an app a global shortcut that opens or focuses it.
 * **Your shortcuts.** Give anything an alias, pin favorites, and hide the commands you never touch.
 * **Keyboard-first.** A Ctrl+K action panel, Ctrl+1–9 quick picks, search history on ↑, section jumping, and emacs- or vim-style navigation.
 * **Native to Omarchy.** It runs inside `omarchy-shell` as a plugin, with no Electron, no Node and no extra daemons. The window stays ready while hidden, so the hotkey opens it in a single frame, and it follows your theme live when you run `omarchy theme set`.
@@ -118,6 +119,24 @@ web searches at the end. `Ctrl+P` filters the root to All, Applications or Comma
   cancels).
 - **Feedback.** Results show toasts in the footer (`Ctrl+T` opens their actions, such as Undo after disabling a
   command or Copy Error Message after a failure), and a HUD through Omarchy's OSD when the window closes.
+
+## App hotkeys
+
+Select an application, press `Ctrl+K` and choose **Record Hotkey**. Hold the modifiers and press a key: a
+free combination is saved and works at once. The hotkey focuses the app's window, or launches the app
+when it has none, and shows on its row.
+
+- Use `Super`, `Ctrl` or `Alt` with any key, or a function key alone. All four modifiers show as **Hyper**.
+- If the keys are taken, the recorder names what has them. `↵` takes them anyway: another app's hotkey
+  moves, and a Hyprland binding is replaced for as long as your hotkey exists. omacast's own shortcuts
+  can't be taken.
+- **Change Hotkey** records over it; **Remove Hotkey** (or `⌫` in the recorder) removes it and brings back
+  any binding it replaced.
+
+Hotkeys are saved in omacast's `settings.json` and bound through one generated file,
+`~/.local/state/omarchy/toggles/hypr/omacast-hotkeys.lua`, which Omarchy loads with its Hyprland config.
+Your own config files are not touched. This needs Omarchy's Hyprland config; elsewhere the actions are
+hidden.
 
 ## Calculator
 

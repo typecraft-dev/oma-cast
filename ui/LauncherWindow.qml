@@ -149,6 +149,9 @@ PanelWindow {
   property bool aboutOpen: false
   property var aboutRows: []
   property var alert: null
+  // The open hotkey recorder's subject (Backend "record-hotkey"), or null.
+  property var recorder: null
+  property bool recorderClosed: false
 
   // Inline argument pills for the selected command: argFocus -1 is the
   // search field, 0.. an argument.
@@ -208,6 +211,7 @@ PanelWindow {
     window.toastPanelOpen = false
     window.aboutOpen = false
     window.alert = null
+    window.recorder = null
   }
 
   function prepare(payload) {
@@ -402,6 +406,7 @@ PanelWindow {
       iconName: String(c.iconName || ""),
       typeLabel: String(c.typeLabel || ""),
       alias: String(c.alias || ""),
+      hotkey: String(c.hotkey || ""),
       checked: !!c.checked,
       disabled: !!c.disabled,
       favorite: typeof c.favoriteOrder === "number" || !!c.pinned,
@@ -527,6 +532,7 @@ PanelWindow {
     if (!r.ok) { window.showToast("failure", r.error); return }
     var outcome = r.data || {}
     if (outcome.confirm) { window.alert = { spec: outcome.confirm, payload: payload }; return }
+    if (outcome.record) { window.recorder = outcome.record; return }
     if (outcome.push) { window.push(outcome.push); return }
     if (outcome.close) {
       if (outcome.hud) window.hud(outcome.hud)
@@ -697,7 +703,7 @@ PanelWindow {
   // field has the keyboard.
   function insertText(text) {
     text = String(text).replace(/[\r\n\u2028\u2029]+/g, " ")
-    if (!text) return
+    if (!text || window.recorder) return
     if (window.actionPanelOpen) actionPanel.item.filter += text
     else if (window.argFocus >= 0) {
       if (window.argDefs[window.argFocus].type === "dropdown") return
@@ -791,6 +797,17 @@ PanelWindow {
     var key = event.key
     var enter = key === Qt.Key_Return || key === Qt.Key_Enter
 
+    // The key that closed the recorder may still be held: its repeats aren't
+    // for the launcher.
+    if (window.recorderClosed) {
+      if (event.isAutoRepeat) return true
+      window.recorderClosed = false
+    }
+    // Every key, Esc and Super combinations included, belongs to the recorder.
+    if (window.recorder) {
+      if (recorderLoader.item) recorderLoader.item.handleKey(event)
+      return true
+    }
     if (window.alert) {
       if (key === Qt.Key_Escape) window.alert = null
       else if (enter) window.confirmAlert()
@@ -929,6 +946,7 @@ PanelWindow {
       cursorDelegate: Item {}
       Keys.priority: Keys.BeforeItem
       Keys.onPressed: function(event) { if (window.handleKey(event)) event.accepted = true }
+      Keys.onReleased: function(event) { if (window.recorder && recorderLoader.item) recorderLoader.item.released(event) }
       onTextChanged: if (text) { var committed = text; clear(); window.insertText(committed) }
     }
 
@@ -1427,6 +1445,28 @@ PanelWindow {
         rows: window.aboutRows
         look: window.look
         zoom: window.zoom
+      }
+    }
+
+    Loader {
+      id: recorderLoader
+      active: !!window.recorder
+      z: 20
+      anchors.fill: parent
+      sourceComponent: HotkeyRecorder {
+        spec: window.recorder
+        backend: window.backend
+        launcher: window
+        appLibrary: window.appLibrary
+        look: window.look
+        zoom: window.zoom
+        onFinished: function(message) {
+          window.recorder = null
+          window.recorderClosed = true
+          if (!message) return
+          window.showToast("success", message)
+          window.rebuild(false)
+        }
       }
     }
 

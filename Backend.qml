@@ -17,6 +17,7 @@ import "core/ClipboardHistory.js" as ClipboardHistory
 import "core/Themes.js" as Themes
 import "core/Emoji.js" as Emoji
 import "core/ScriptCommands.js" as ScriptCommands
+import "core/Hotkeys.js" as Hotkeys
 import "services"
 
 Item {
@@ -38,7 +39,8 @@ Item {
 
   readonly property var registry: Rpc.createRegistry()
   readonly property double startedAt: Date.now()
-  readonly property var deps: ({ Ranker: Ranker, Frecency: Frecency, OmarchyMenu: OmarchyMenu })
+  readonly property var deps: ({ Ranker: Ranker, Frecency: Frecency, OmarchyMenu: OmarchyMenu, Hotkeys: Hotkeys })
+  readonly property alias hotkeys: hotkeyService
 
   property var candidates: []
   property var candidatesById: ({})
@@ -144,6 +146,7 @@ Item {
       commands: settingsStore.loaded ? settingsStore.doc.commands : ({}),
       frecency: frecencyStore.loaded ? frecencyStore.doc.items : ({}),
       nowMs: Date.now(),
+      hotkeys: hotkeyService.available,
       sensitivity: settingsStore.loaded ? settingsStore.doc.general.rootSearchSensitivity : "medium"
     }
   }
@@ -479,6 +482,39 @@ Item {
     else Util.execArgv(["uwsm-app", "--", "gtk-launch", candidate.appId + ".desktop"])
   }
 
+  // Sets or removes (null) an application's global hotkey. Returns what else
+  // has the keys, without saving, unless `replace` accepts it.
+  function setHotkey(id, hotkey, replace) {
+    if (settingsStore.readOnly) throw new Error("settings are read-only: " + (settingsStore.lastError || "written by a newer build"))
+    var candidate = backend.candidatesById[id]
+    if (hotkey === null) {
+      backend.updateCommand(id, function(s) { delete s.hotkey; return s })
+      return null
+    }
+    if (!candidate || candidate.kind !== "app") throw new Error("Only applications take a hotkey")
+    if (!Hotkeys.valid(hotkey)) throw new Error("Not a hotkey")
+    if (!hotkeyService.ready) throw new Error("Still reading your bindings")
+    var commands = settingsStore.doc.commands
+    var found = Hotkeys.conflict(hotkey, id, { binds: hotkeyService.binds, keymap: hotkeyService.keymap, commands: commands })
+    if (found && (found.kind === "reserved" || !replace)) return found
+    var next = Hotkeys.record(hotkey, candidate.title, commands[id] && commands[id].hotkey, found)
+    // One write for both sides of a move, so Hyprland reloads once.
+    settingsStore.update(function(doc) {
+      if (found && found.kind === "command") {
+        delete doc.commands[found.commandId].hotkey
+        if (!Object.keys(doc.commands[found.commandId]).length) delete doc.commands[found.commandId]
+      }
+      doc.commands[id] = Object.assign({}, doc.commands[id], { hotkey: next })
+    })
+    backend.emit("settings.commandSettingsChanged", { commandId: id })
+    return null
+  }
+
+  function syncHotkeys() {
+    if (!hotkeyService.available || !settingsStore.loaded || settingsStore.readOnly) return
+    hotkeyService.apply(Hotkeys.luaFile(settingsStore.doc.commands, hotkeyService.manifest))
+  }
+
   function performAction(data) {
     var id = String(data && data.id || "")
     var action = String(data && data.action || "open")
@@ -572,6 +608,12 @@ Item {
       case "remove-alias":
         backend.updateCommand(id, function(s) { delete s.alias; return s })
         return { toast: { style: "success", title: "Alias removed" } }
+      case "record-hotkey":
+        hotkeyService.refresh()
+        return { record: { commandId: id, title: candidate.title, iconName: candidate.iconName, current: candidate.hotkey } }
+      case "remove-hotkey":
+        backend.setHotkey(id, null)
+        return { toast: { style: "success", title: "Hotkey removed" } }
       case "reset-ranking":
         frecencyStore.update(function(doc) { delete doc.items[id] })
         return { toast: { style: "success", title: "Ranking reset" } }
@@ -647,6 +689,10 @@ Item {
           for (var other in commands) {
             if (other !== id && commands[other].alias === alias && alias) throw new Error("Alias “" + alias + "” is already used by " + ((backend.candidatesById[other] || {}).title || other))
           }
+        }
+        if (data.hotkey !== undefined) {
+          var taken = backend.setHotkey(id, data.hotkey, !!data.replace)
+          if (taken) return { conflict: taken }
         }
         backend.updateCommand(id, function(s) {
           if (data.alias !== undefined) { if (data.alias) s.alias = String(data.alias).trim().toLowerCase(); else delete s.alias }
@@ -904,6 +950,15 @@ Item {
     onMessage: function(level, text, metadata) { backend.log(level, "script-commands", text, metadata) }
   }
 
+  HotkeyService {
+    id: hotkeyService
+    onAvailableChanged: backend.syncHotkeys()
+    onFailed: function(message) {
+      backend.log("error", "hotkeys", message, null)
+      backend.emit("hotkeys.failed", { title: message })
+    }
+  }
+
   // Launcher.qml shows the result as a toast while the window is open, else a HUD.
   ScriptRunner {
     id: scriptRunner
@@ -999,7 +1054,7 @@ Item {
 
   readonly property int dataRevision: candidatesRevision + (settingsStore.loaded ? 1 : 0) + (frecencyStore.loaded ? 1 : 0)
   property int storeRevision: 0
-  Connections { target: settingsStore; function onChanged() { backend.storeRevision++ } }
+  Connections { target: settingsStore; function onChanged() { backend.storeRevision++; backend.syncHotkeys() } }
   Connections { target: frecencyStore; function onChanged() { backend.storeRevision++ } }
   Connections { target: calculatorStore; function onChanged() { backend.storeRevision++ } }
   Connections { target: emojiStore; function onChanged() { backend.storeRevision++ } }
