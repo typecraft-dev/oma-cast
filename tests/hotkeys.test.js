@@ -195,3 +195,11 @@ test("an app row carries its hotkey and offers record, change and remove", () =>
   const menu = Object.assign({}, app, { id: "omarchy:system.shutdown", kind: "omarchy-action" })
   assert.ok(!RS.actionsFor(RS.decorate(menu, { nowMs: 0, hotkeys: true }, deps)).some((a) => a.id === "record-hotkey"))
 })
+
+test("a reverse-DNS class ending in _app belongs to the app of that name", () => {
+  const find = (cls) => RS.findAppWindow([{ class: cls, address: "0x1", focusHistoryID: 0 }],
+    RS.appCandidate({ id: "localsend", name: "LocalSend" }).windowKeys)
+  assert.equal(find("org.localsend.localsend_app"), "0x1")
+  assert.equal(find("org.localsend.localsend"), "")
+  assert.equal(find("localsend_app"), "")
+})

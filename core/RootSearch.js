@@ -129,6 +129,9 @@ function appWindowKeys(entry) {
 function windowClassKeys(windowClass) {
   var cls = String(windowClass || "").toLowerCase()
   var keys = [cls]
+  // org.localsend.localsend_app is localsend.desktop, which declares no class.
+  var suffixed = /^(?:[a-z0-9-]+\.){2,}([a-z0-9-]+)_app$/.exec(cls)
+  if (suffixed) keys.push(suffixed[1])
   var url = cls.replace(/^(brave|chrome|chromium)-/, "")
   if (url !== cls) keys.push(webappKey(url.replace(/-[^-]*$/, "").replace(/__/g, "/").replace(/_/g, "/")))
   return keys
