@@ -128,8 +128,8 @@ when it has none, and shows on its row.
 
 - Use `Super`, `Ctrl` or `Alt` with any key, or a function key alone. All four modifiers show as **Hyper**.
 - If the keys are taken, the recorder names what has them. `↵` takes them anyway: another app's hotkey
-  moves, and a Hyprland binding is replaced for as long as your hotkey exists. omacast's own shortcuts
-  can't be taken.
+  moves, and a Hyprland binding is replaced for as long as your hotkey exists. omacast's own global
+  shortcuts can't be taken.
 - **Change Hotkey** records over it; **Remove Hotkey** (or `⌫` in the recorder) removes it and brings back
   any binding it replaced.
 
