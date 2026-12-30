@@ -134,15 +134,62 @@ function parentOf(p) {
   return at > 0 ? s.slice(0, at) : s
 }
 
-// File rows: Open / Reveal in Explorer / Copy Path (ref 04 §1 "Open,
-// Reveal, Copy Path"). No favorites or aliases — those settings would
+function extOf(p) {
+  var s = String(p || "").replace(/[\\/]+$/, "")
+  var slash = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\"))
+  var base = slash >= 0 ? s.slice(slash + 1) : s
+  var dot = base.lastIndexOf(".")
+  // Leading dot (e.g. ".bashrc", ".env") is a dotfile name, not an extension.
+  return dot > 0 ? base.slice(dot).toLowerCase() : ""
+}
+
+var IMAGE_EXTS = {
+  ".png": 1, ".jpg": 1, ".jpeg": 1, ".gif": 1, ".bmp": 1, ".webp": 1,
+  ".svg": 1, ".ico": 1, ".tif": 1, ".tiff": 1, ".heic": 1, ".heif": 1, ".avif": 1
+}
+
+var VIDEO_EXTS = {
+  ".mp4": 1, ".mkv": 1, ".avi": 1, ".mov": 1, ".wmv": 1, ".flv": 1,
+  ".webm": 1, ".m4v": 1, ".mpg": 1, ".mpeg": 1, ".3gp": 1, ".ts": 1, ".mts": 1, ".vob": 1
+}
+
+// Known binary / container extensions where Vim or Notepad would show junk.
+// Everything else (code, text, configs, extensionless files like Makefile) gets
+// Open in Vim and Open in Notepad. [D]
+var BINARY_EXTS = {
+  ".mp3": 1, ".wav": 1, ".flac": 1, ".aac": 1, ".ogg": 1, ".m4a": 1, ".wma": 1, ".opus": 1,
+  ".zip": 1, ".7z": 1, ".rar": 1, ".tar": 1, ".gz": 1, ".bz2": 1, ".xz": 1, ".iso": 1,
+  ".exe": 1, ".dll": 1, ".msi": 1, ".sys": 1, ".so": 1, ".dylib": 1, ".bin": 1, ".wasm": 1,
+  ".pdf": 1, ".doc": 1, ".docx": 1, ".xls": 1, ".xlsx": 1, ".ppt": 1, ".pptx": 1,
+  ".odt": 1, ".ods": 1, ".odp": 1,
+  ".db": 1, ".sqlite": 1, ".sqlite3": 1,
+  ".ttf": 1, ".otf": 1, ".woff": 1, ".woff2": 1,
+  ".lnk": 1, ".pyc": 1, ".class": 1, ".o": 1, ".obj": 1
+}
+
+// File rows: Open / Reveal in Explorer, type-matched Open-with actions
+// (Photos for images, VLC for video, Vim + Notepad for text/other files),
+// Copy File, and Copy Path. No favorites or aliases — those settings would
 // outlive the file. [D]
 function actionsForFile(candidateRow) {
-  return [
+  var list = [
     { id: "open", title: "Open", shortcut: "↵", section: "primary", icon: "\uf08e" },
-    { id: "reveal", title: "Reveal in Explorer", shortcut: "Ctrl ↵", section: "primary", icon: "\uf06e" },
-    { id: "copy-path", title: "Copy Path", shortcut: "Ctrl Shift C", section: "copy", icon: "\uf0c5" }
+    { id: "reveal", title: "Reveal in Explorer", shortcut: "Ctrl ↵", section: "primary", icon: "\uf06e" }
   ]
+  if (candidateRow && !candidateRow.isDir) {
+    var ext = extOf(candidateRow.path)
+    if (IMAGE_EXTS[ext]) {
+      list.push({ id: "open-photos", title: "Open in Photos", shortcut: "", section: "open-with", icon: "\uf03e" })
+    } else if (VIDEO_EXTS[ext]) {
+      list.push({ id: "open-vlc", title: "Open in VLC", shortcut: "", section: "open-with", icon: "\uf03d" })
+    } else if (!BINARY_EXTS[ext]) {
+      list.push({ id: "open-vim", title: "Open in Vim", shortcut: "", section: "open-with", icon: "\uf120" })
+      list.push({ id: "open-notepad", title: "Open in Notepad", shortcut: "", section: "open-with", icon: "\uf15c" })
+    }
+  }
+  list.push({ id: "copy-file", title: "Copy File", shortcut: "", section: "copy", icon: "\uf0c5" })
+  list.push({ id: "copy-path", title: "Copy Path", shortcut: "Ctrl Shift C", section: "copy", icon: "\uf0c5" })
+  return list
 }
 
 if (typeof module !== "undefined") {
@@ -154,6 +201,7 @@ if (typeof module !== "undefined") {
     match: match,
     candidate: candidate,
     parentOf: parentOf,
+    extOf: extOf,
     actionsForFile: actionsForFile
   }
 }

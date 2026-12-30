@@ -540,14 +540,29 @@ function createBackend(opts) {
   }
 
   // ---------------------------------------------------------------- files
+  var OPEN_WITH_APPS = {
+    "open-vim": "vim",
+    "open-notepad": "notepad",
+    "open-photos": "photos",
+    "open-vlc": "vlc"
+  }
   function fileAction(id, action) {
     var p = String(id).slice("file:".length)
     if (action === "copy-path") {
       if (host.copy) host.copy(p)
       return { close: true, hud: "Copied to Clipboard" }
     }
+    if (action === "copy-file") {
+      if (host.copyFile) host.copyFile(p)
+      return { close: true, hud: "File copied to Clipboard" }
+    }
     if (action === "reveal") { if (host.reveal) host.reveal(p); return { close: true } }
     if (action === "open") { if (host.openPath) host.openPath(p); return { close: true } }
+    if (OPEN_WITH_APPS[action]) {
+      var res = host.openWith ? host.openWith(OPEN_WITH_APPS[action], p) : { ok: false, error: "Not supported" }
+      if (res && res.ok === false) return { toast: { style: "failure", title: res.error || "Could not open file" } }
+      return { close: true }
+    }
     throw new Error("Unknown action " + action)
   }
 
@@ -1017,7 +1032,11 @@ function createBackend(opts) {
           return RootSearch.actionsFor({ kind: "bible-verse", bibleCorrected: !!bible.correction(bver, bkey) })
         }
         if (rowId.indexOf("process:") === 0) return actionsForProcess(processRow(String(rowId).slice("process:".length)))
-        if (rowId.indexOf("file:") === 0) return FileSearchMod().actionsForFile()
+        if (rowId.indexOf("file:") === 0) {
+          var fpathActions = String(rowId).slice("file:".length)
+          var fhit = fileIndex ? fileIndex.entries.filter(function(e) { return e.p === fpathActions })[0] : null
+          return FileSearchMod().actionsForFile({ path: fpathActions, isDir: fhit ? !!fhit.d : false })
+        }
         if (rowId.indexOf("web-search:") === 0) {
           var wfb = RootSearch.engineFallback("fallback:" + rowId.slice("web-search:".length))
           if (!wfb) throw new Error("Unknown command " + rowId)

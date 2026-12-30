@@ -105,18 +105,35 @@ test("every token must match, name or path, and limits apply", () => {
   assert.equal(FileSearch.match(many, "file", { limit: 10 }).length, 10)
 })
 
-test("file candidates carry the row shape and the three actions", () => {
+test("file candidates carry the row shape and type-matched actions", () => {
   const c = FileSearch.candidate(ent("C:/Users/a/Documents/budget.xlsx", false, 1))
   assert.equal(c.id, "file:C:/Users/a/Documents/budget.xlsx")
   assert.equal(c.title, "budget.xlsx")
   assert.equal(c.subtitle, "C:/Users/a/Documents")
   assert.equal(c.typeLabel, "File")
   assert.equal(c.glyph.codePointAt(0), 0xf15b)              // nf-fa-file
+  assert.deepEqual(FileSearch.actionsForFile(c).map(a => a.id), ["open", "reveal", "copy-file", "copy-path"])
+
   const d = FileSearch.candidate(ent("/home/u/Pics", true, 1))
   assert.equal(d.typeLabel, "Folder")
   assert.equal(d.glyph.codePointAt(0), 0xf07b)              // nf-fa-folder
-  const acts = FileSearch.actionsForFile(c).map(a => a.id)
-  assert.deepEqual(acts, ["open", "reveal", "copy-path"])
+  assert.deepEqual(FileSearch.actionsForFile(d).map(a => a.id), ["open", "reveal", "copy-file", "copy-path"])
+
+  const txt = FileSearch.candidate(ent("C:/Users/a/notes.txt", false, 1))
+  assert.deepEqual(FileSearch.actionsForFile(txt).map(a => a.id), ["open", "reveal", "open-vim", "open-notepad", "copy-file", "copy-path"])
+
+  const dotfile = FileSearch.candidate(ent("C:/Users/a/.bashrc", false, 1))
+  assert.equal(FileSearch.extOf(dotfile.path), "")
+  assert.deepEqual(FileSearch.actionsForFile(dotfile).map(a => a.id), ["open", "reveal", "open-vim", "open-notepad", "copy-file", "copy-path"])
+
+  const noExt = FileSearch.candidate(ent("C:/proj/Makefile", false, 1))
+  assert.deepEqual(FileSearch.actionsForFile(noExt).map(a => a.id), ["open", "reveal", "open-vim", "open-notepad", "copy-file", "copy-path"])
+
+  const img = FileSearch.candidate(ent("C:/Users/a/photo.PNG", false, 1))
+  assert.deepEqual(FileSearch.actionsForFile(img).map(a => a.id), ["open", "reveal", "open-photos", "copy-file", "copy-path"])
+
+  const vid = FileSearch.candidate(ent("C:/Users/a/clip.mp4", false, 1))
+  assert.deepEqual(FileSearch.actionsForFile(vid).map(a => a.id), ["open", "reveal", "open-vlc", "copy-file", "copy-path"])
 })
 
 // ------------------------------------------------------------ file index
@@ -219,10 +236,12 @@ function setup() {
     extensions: "", extensionSupport: "", clipboard: "", notesAttachments: "",
     cache: path.join(root, "cache"), state: path.join(root, "state"), logs: "", backups: "", runtime: ""
   }
-  const calls = { copy: [], openPath: [], reveal: [], openExternal: [], configChanged: 0, power: [], cancelPower: 0 }
+  const calls = { copy: [], copyFile: [], openPath: [], openWith: [], reveal: [], openExternal: [], configChanged: 0, power: [], cancelPower: 0, openWithResult: null }
   const host = {
     copy: t => calls.copy.push(t),
+    copyFile: p => calls.copyFile.push(p),
     openPath: p => calls.openPath.push(p),
+    openWith: (app, p) => { calls.openWith.push([app, p]); return calls.openWithResult },
     reveal: p => calls.reveal.push(p),
     openExternal: u => calls.openExternal.push(u),
     pasteText: () => {},
@@ -234,6 +253,8 @@ function setup() {
   const fileIndex = {
     entries: [
       { p: path.join(root, "Documents", "report.txt"), n: "report.txt", d: false, m: 5000 },
+      { p: path.join(root, "Pictures", "shot.png"), n: "shot.png", d: false, m: 4000 },
+      { p: path.join(root, "Videos", "demo.mp4"), n: "demo.mp4", d: false, m: 3000 },
       { p: path.join(root, "Documents"), n: "Documents", d: true, m: 1 }
     ],
     ready: true, loading: false, lastIndexedAt: Date.now(),
@@ -271,12 +292,41 @@ test("backend: Files section lands after Results and file actions dispatch", () 
   assert.ok(!short.data.some(s => s.id === "files"))
 
   const actions = backend.callSync("rootSearch.getActions", { id: file.id })
-  assert.deepEqual(actions.data.map(a => a.id), ["open", "reveal", "copy-path"])
+  assert.deepEqual(actions.data.map(a => a.id), ["open", "reveal", "open-vim", "open-notepad", "copy-file", "copy-path"])
+  const folderActions = backend.callSync("rootSearch.getActions", { id: "file:" + path.join(root, "Documents") })
+  assert.deepEqual(folderActions.data.map(a => a.id), ["open", "reveal", "copy-file", "copy-path"])
+  const imgActions = backend.callSync("rootSearch.getActions", { id: "file:" + path.join(root, "Pictures", "shot.png") })
+  assert.deepEqual(imgActions.data.map(a => a.id), ["open", "reveal", "open-photos", "copy-file", "copy-path"])
+  const vidActions = backend.callSync("rootSearch.getActions", { id: "file:" + path.join(root, "Videos", "demo.mp4") })
+  assert.deepEqual(vidActions.data.map(a => a.id), ["open", "reveal", "open-vlc", "copy-file", "copy-path"])
+
+  const filePath = path.join(root, "Documents", "report.txt")
   const open = backend.callSync("rootSearch.performAction", { id: file.id, action: "open", query: "report", confirmed: true })
   assert.equal(open.data.close, true)
-  assert.deepEqual(calls.openPath, [path.join(root, "Documents", "report.txt")])
+  assert.deepEqual(calls.openPath, [filePath])
+  const copyFile = backend.callSync("rootSearch.performAction", { id: file.id, action: "copy-file", query: "report", confirmed: true })
+  assert.equal(copyFile.data.close, true)
+  assert.equal(copyFile.data.hud, "File copied to Clipboard")
+  assert.deepEqual(calls.copyFile, [filePath])
   const copy = backend.callSync("rootSearch.performAction", { id: file.id, action: "copy-path", query: "report", confirmed: true })
-  assert.deepEqual(calls.copy, [path.join(root, "Documents", "report.txt")])
+  assert.deepEqual(calls.copy, [filePath])
+  const vim = backend.callSync("rootSearch.performAction", { id: file.id, action: "open-vim", query: "report", confirmed: true })
+  assert.equal(vim.data.close, true)
+  const notepad = backend.callSync("rootSearch.performAction", { id: file.id, action: "open-notepad", query: "report", confirmed: true })
+  assert.equal(notepad.data.close, true)
+  const photos = backend.callSync("rootSearch.performAction", { id: "file:" + path.join(root, "Pictures", "shot.png"), action: "open-photos", query: "shot", confirmed: true })
+  assert.equal(photos.data.close, true)
+  assert.deepEqual(calls.openWith, [
+    ["vim", filePath],
+    ["notepad", filePath],
+    ["photos", path.join(root, "Pictures", "shot.png")]
+  ])
+
+  calls.openWithResult = { ok: false, error: "VLC was not found" }
+  const missingVlc = backend.callSync("rootSearch.performAction", { id: "file:" + path.join(root, "Videos", "demo.mp4"), action: "open-vlc", query: "demo", confirmed: true })
+  assert.equal(missingVlc.data.close, undefined)
+  assert.deepEqual(missingVlc.data.toast, { style: "failure", title: "VLC was not found" })
+
   const info = backend.callSync("rootSearch.getItemInfo", { id: file.id, query: "" })
   assert.equal(info.data[0].label, "Path")
   backend.dispose()
