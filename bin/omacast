@@ -165,6 +165,12 @@ cmd_uninstall() {
   if [[ -L $cli_link && $(readlink -f "$cli_link") == "$self" ]]; then
     rm "$cli_link" && echo "removed $cli_link"
   fi
+  # Application hotkeys (Record Hotkey); generated, so no need to ask.
+  local hotkeys="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/omacast-hotkeys.lua"
+  if [[ -f $hotkeys ]]; then
+    rm "$hotkeys" && echo "removed $hotkeys"
+    hyprctl reload >/dev/null 2>&1
+  fi
   if [[ -f $hypr_dir/omacast.lua ]]; then
     if ! (( assume_yes )) && ! interactive; then
       echo "kept the hotkey; remove $hypr_dir/omacast.lua and require(\"hypr.omacast\") yourself, or pass --yes"

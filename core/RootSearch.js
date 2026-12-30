@@ -129,6 +129,9 @@ function appWindowKeys(entry) {
 function windowClassKeys(windowClass) {
   var cls = String(windowClass || "").toLowerCase()
   var keys = [cls]
+  // org.localsend.localsend_app is localsend.desktop, which declares no class.
+  var suffixed = /^(?:[a-z0-9-]+\.){2,}([a-z0-9-]+)_app$/.exec(cls)
+  if (suffixed) keys.push(suffixed[1])
   var url = cls.replace(/^(brave|chrome|chromium)-/, "")
   if (url !== cls) keys.push(webappKey(url.replace(/-[^-]*$/, "").replace(/__/g, "/").replace(/_/g, "/")))
   return keys
@@ -221,6 +224,8 @@ function decorate(candidate, ctx, deps) {
   out.frecency = visits ? deps.Frecency.score(visits.anchor, ctx.nowMs / 1000) : 1
   out.openedAt = visits ? visits.openedAt : null
   out.searchTerms = visits && visits.searchTerms ? visits.searchTerms : []
+  out.hotkey = deps.Hotkeys ? deps.Hotkeys.chordLabel(settings.hotkey) : ""
+  out.canHotkey = !!ctx.hotkeys && candidate.kind === "app"
   return out
 }
 
@@ -412,6 +417,11 @@ function actionsFor(candidate) {
   }
   list.push({ id: "set-alias", title: candidate.alias ? "Change Alias" : "Set Alias", shortcut: "", section: "configure", icon: "" })
   if (candidate.alias) list.push({ id: "remove-alias", title: "Remove Alias", shortcut: "", section: "configure", icon: "" })
+  // A global hotkey that opens the app, bound in Hyprland (core/Hotkeys.js). [D]
+  if (candidate.canHotkey) {
+    list.push({ id: "record-hotkey", title: candidate.hotkey ? "Change Hotkey" : "Record Hotkey", shortcut: "", section: "configure", icon: "\uf11c" })
+    if (candidate.hotkey) list.push({ id: "remove-hotkey", title: "Remove Hotkey", shortcut: "", section: "configure", icon: "\uf11c" })
+  }
   if (candidate.frecency > 1) list.push({ id: "reset-ranking", title: "Reset Ranking", shortcut: "", section: "configure", icon: "" })
   list.push({ id: "disable", title: "Disable Command", shortcut: "Alt Shift D", section: "delete", icon: "" })
   return list
@@ -498,6 +508,7 @@ function aboutFor(c, nowMs) {
   add("Arguments", (c.arguments || []).map(function(a) { return a.name + (a.required ? "" : " (optional)") }).join(", "))
   add("Keywords", (c.keywords || []).join(", "))
   add("Alias", c.alias)
+  add("Hotkey", c.hotkey)
   if (typeof c.favoriteOrder === "number") add("Favorite", "#" + (c.favoriteOrder + 1))
   if (c.openedAt) add("Last Opened", relativeTime(c.openedAt, nowMs))
   if (c.frecency > 1) add("Frecency", Math.round(c.frecency * 10) / 10)
