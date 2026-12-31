@@ -196,6 +196,67 @@ function quickCaptureSections(query, preview, subtitle, noteText, file, dir, mod
   return [{ id: "quick-capture", title: "", rows: [{ candidate: quickCaptureCandidate(preview, subtitle, noteText, file, dir, mode), record: null }] }]
 }
 
+// Run Command (Windows port only): the live row runs the typed command,
+// the rows under it rerun an earlier one. Id namespaces split like web
+// search / quick capture: the live row ("run-command:run") never shares
+// selection or frecency with the builtin that pushes the view. [D]
+var RUN_COMMAND_ID = "run-command:run"
+
+function runHistoryCandidate(entry, nowMs) {
+  return {
+    id: "run-command:" + String(entry.id || ""),
+    type: "command",
+    kind: "run-command",
+    title: String(entry.command || ""),
+    subtitle: relativeTime(Number(entry.at || 0), nowMs),
+    typeLabel: "Earlier",
+    glyph: "\uf120",                     // nf-fa-terminal
+    command: String(entry.command || ""),
+    runAt: Number(entry.at || 0),
+    rootSearch: { when: "always" }
+  }
+}
+
+// Sections for the pushed run view: the live row while the bar has text,
+// then earlier commands matching it (the exact command is dropped — the
+// live row already is it). Empty bar with no history → no sections, the
+// empty state invites typing. [D]
+function runCommandSections(entries, query, nowMs) {
+  var q = String(query === undefined || query === null ? "" : query).trim()
+  var sections = []
+  if (q) {
+    sections.push({ id: "run", title: "", rows: [{ candidate: {
+      id: RUN_COMMAND_ID,
+      type: "command",
+      kind: "run-command",
+      title: q,
+      subtitle: "↵ terminal · Ctrl+↵ here",
+      typeLabel: "Run",
+      glyph: "\uf120",                   // nf-fa-terminal
+      command: q,
+      rootSearch: { when: "always" }
+    }, record: null }] })
+  }
+  var needle = q.toLowerCase()
+  var list = Array.isArray(entries) ? entries : []
+  var history = []
+  for (var i = 0; i < list.length && history.length < 30; i++) {
+    var e = list[i]
+    var cmd = String(e && e.command || "")
+    if (!cmd || cmd === q) continue
+    if (needle && cmd.toLowerCase().indexOf(needle) < 0) continue
+    history.push(e)
+  }
+  if (history.length) {
+    sections.push({
+      id: "history",
+      title: q ? "Earlier" : "Recent Commands",
+      rows: history.map(function(e) { return { candidate: runHistoryCandidate(e, nowMs), record: null } })
+    })
+  }
+  return sections
+}
+
 // Todoist's live add row. Same id-namespace split as web search /
 // quick capture: the row ("todoist:add") never shares selection or
 // frecency with the builtin that pushes the view
@@ -350,6 +411,19 @@ var BUILTINS = [
     glyph: "",                     // nf-fa-cog
     keywords: ["settings", "preferences", "config", "options", "hotkey", "setup"],
     run: { push: { kind: "settings", title: "Settings" } },
+    rootSearch: { when: "always" }
+  },
+  // Run Command (Windows port only): ↵ opens the typed command in a
+  // terminal, Ctrl+↵ runs it here with the output in the view; the rows
+  // under the bar are earlier commands, filtered as you type. [D]
+  {
+    id: "builtin:run-command",
+    title: "Run Command",
+    subtitle: "Run a terminal command",
+    glyph: "\uf120",                     // nf-fa-terminal
+    keywords: ["run", "command", "shell", "terminal", "execute", "cmd", "powershell", "console"],
+    run: { push: { kind: "run-command", title: "Run Command" } },
+    platform: "windows",             // the shell side has no terminal to hand over to
     rootSearch: { when: "always" }
   },
   {
@@ -731,6 +805,15 @@ function actionsFor(candidate) {
       { id: "copy-note", title: "Copy Note Text", shortcut: "Ctrl Shift C", section: "copy", icon: "" }
     ]
   }
+  // ↵ opens a terminal, Ctrl+↵ runs here with the output shown — the
+  // same ↵ / Ctrl+↵ / Ctrl+Shift+↵ slots performNth(0|1|2) maps. [D]
+  if (candidate.kind === "run-command") {
+    return [
+      { id: "open", title: "Run in Terminal", shortcut: "↵", section: "primary", icon: "" },
+      { id: "capture", title: "Run Here", shortcut: "Ctrl ↵", section: "primary", icon: "" },
+      { id: "copy-command", title: "Copy Command", shortcut: "Ctrl Shift C", section: "copy", icon: "" }
+    ]
+  }
   if (candidate.kind === "calculator" || candidate.kind === "calculator-history") {
     // ↵ copies, Ctrl ↵ pastes (SPEC §8 Calculator) [O]; delete keys are
     // the Windows `clear` shortcuts (ref 04 §2.8).
@@ -887,6 +970,12 @@ function aboutFor(c, nowMs) {
     add("ID", c.id)
     return rows
   }
+  if (c.kind === "run-command") {
+    add("Command", c.command || c.title)
+    if (c.runAt) add("Run", relativeTime(c.runAt, nowMs))
+    add("ID", c.id)
+    return rows
+  }
   if (c.kind === "calculator") {
     add("Question", c.calcInput)
     add("Answer", c.calcResult)
@@ -944,12 +1033,15 @@ if (typeof module !== "undefined") {
     builtinCandidate: builtinCandidate,
     CALCULATOR_ID: CALCULATOR_ID,
     QUICK_SAVE_ID: QUICK_SAVE_ID,
+    RUN_COMMAND_ID: RUN_COMMAND_ID,
     TODO_ADD_ID: TODO_ADD_ID,
     todoistAddCandidate: todoistAddCandidate,
     todoistAddSections: todoistAddSections,
     todoistSections: todoistSections,
     quickCaptureCandidate: quickCaptureCandidate,
     quickCaptureSections: quickCaptureSections,
+    runHistoryCandidate: runHistoryCandidate,
+    runCommandSections: runCommandSections,
     bibleVerseCandidate: bibleVerseCandidate,
     bibleSections: bibleSections,
     URL_ID: URL_ID,

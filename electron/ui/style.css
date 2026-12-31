@@ -562,6 +562,30 @@ html, body {
   font-size: 11px;
   opacity: 0.55;
 }
+
+/* Run Command capture: streamed stdout/stderr with a status line, shown
+   in place of the list while a captured run is on screen. [D] */
+#runcapture {
+  position: absolute; inset: 0;
+  display: none; flex-direction: column;
+  padding: 8px 12px 6px;
+  color: var(--fg);
+}
+#runoutput {
+  flex: 1 1 auto; margin: 0; min-height: 0;
+  overflow-y: auto;
+  font-family: var(--font-menu);
+  font-size: 12px; line-height: 1.5;
+  white-space: pre-wrap; word-break: break-word;
+  scrollbar-width: thin;
+}
+#runmeta {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-top: 6px;
+  font-size: 11px;
+  opacity: 0.55;
+}
+#runstatus.fail { color: #e06c75; opacity: 1; }
 .form-submit {
   display: block; margin: 10px 0 2px auto; padding: 6px 16px;
   background: var(--accent, #7aa2f7); color: #fff; border: none;

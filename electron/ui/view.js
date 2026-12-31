@@ -305,9 +305,14 @@ function renderList() {
       try { el.bibleeditinput.focus() } catch (e) {}
     }
   }
+  // Run Command: while a captured run is on screen its output replaces
+  // the list; the rows come back when the pane is dismissed. [D]
+  var runOut = view().kind === "run-command" && !!W.runCapture
+  el.runcapture.style.display = runOut ? "flex" : "none"
+  if (runOut) renderRunOutput()
   el.list.innerHTML = ""
   el.bibleList.innerHTML = ""
-  W.rows.forEach(function(row, index) {
+  if (!runOut) W.rows.forEach(function(row, index) {
     if (isBible) el.bibleList.appendChild(bibleRowEl(row, index))
     else if (row.rowKind === "section") el.list.appendChild(sectionRowEl(row))
     else if (row.rowKind === "calculator") el.list.appendChild(calcRowEl(row, index))
@@ -318,7 +323,7 @@ function renderList() {
   var v = view()
   var isEditor = v.kind === "alias" || v.kind === "setting-edit"
   var emptyVisible = (isEditor || W.rows.length === 0) && v.kind !== "todoist-add" && v.kind !== "quick-capture"
-    && v.kind !== "bible" && v.kind !== "bible-edit" && v.kind !== "bible-import"
+    && v.kind !== "bible" && v.kind !== "bible-edit" && v.kind !== "bible-import" && !runOut
   el.empty.classList.toggle("visible", emptyVisible && !compact())
   if (emptyVisible) {
     var isAlias = v.kind === "alias"
@@ -331,20 +336,35 @@ function renderList() {
         : (v.kind === "quick-capture" && !W.query ? v.title
           : (v.kind === "todoist" && !W.query ? v.title
             : (v.kind === "web-search" && !W.query ? v.title
+              : (v.kind === "run-command" && !W.query ? v.title
                 : (v.kind === "calculator-history" && !W.query ? "No Calculations Yet"
-                  : (backend.ready && !backend.loading ? "No results" : "Loading…"))))))
+                  : (backend.ready && !backend.loading ? "No results" : "Loading…")))))))
     el.emptyHint.textContent = isAlias
       ? "Typing the alias exactly in the root search puts this command on top. Leave it empty to remove it."
       : (isSettingEdit ? "Empty uses the default Notes folder."
         : (v.kind === "quick-capture" && !W.query ? "Type a note, then press Ctrl+\u21b5 to save it."
           : (v.kind === "todoist" && !W.query ? "Type to filter tasks."
             : (v.kind === "web-search" && !W.query ? "Type a query, then press \u21b5 to search."
-            : (v.kind === "calculator-history" && !W.query ? "Type a calculation in the root search, then copy or paste the answer." : "")))))
+            : (v.kind === "run-command" && !W.query ? "Type a command, then press \u21b5 to run it in a terminal — Ctrl+\u21b5 runs it here."
+            : (v.kind === "calculator-history" && !W.query ? "Type a calculation in the root search, then copy or paste the answer." : ""))))))
     el.emptyHint.style.display = el.emptyHint.textContent ? "block" : "none"
   }
   el.list.style.display = (isEditor || v.kind === "todoist-add" || v.kind === "quick-capture"
-    || v.kind === "bible" || v.kind === "bible-edit" || v.kind === "bible-import") ? "none" : "block"
+    || v.kind === "bible" || v.kind === "bible-edit" || v.kind === "bible-import" || runOut) ? "none" : "block"
   paintSelection()
+}
+
+// The capture pane: streamed output plus the exit status. The scroll
+// follows the tail unless the user scrolled up to read. [D]
+function renderRunOutput() {
+  var cap = W.runCapture
+  if (!cap) return
+  var box = el.runoutput
+  var follow = !box.textContent || box.scrollTop + box.clientHeight >= box.scrollHeight - 8
+  box.textContent = cap.text || ""
+  if (follow) box.scrollTop = box.scrollHeight
+  el.runstatus.textContent = cap.running ? "Running…" : "Exit code " + cap.code
+  el.runstatus.classList.toggle("fail", !cap.running && Number(cap.code) !== 0)
 }
 
 function paintSelection() {

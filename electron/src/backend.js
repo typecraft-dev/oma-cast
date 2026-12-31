@@ -31,6 +31,7 @@ var winSettings = require("./windows-settings")
 var themes = require("./themes")
 var jsonStore = require("./json-store")
 var calcData = require("./calculator-data")
+var childProcess = require("child_process")
 
 // doctor/system.info report this: one source of truth with the installer.
 var VERSION = require("../package.json").version
@@ -60,6 +61,11 @@ function createBackend(opts) {
   var settingsStore = jsonStore.createStore({ path: paths.db + "/" + Schema.documents.settings.file, migrations: Schema.documents.settings.migrations, now: nowMs })
   var frecencyStore = jsonStore.createStore({ path: paths.db + "/" + Schema.documents.frecency.file, migrations: Schema.documents.frecency.migrations, now: nowMs })
   var calculatorStore = jsonStore.createStore({ path: paths.db + "/" + Schema.documents.calculator.file, migrations: Schema.documents.calculator.migrations, now: nowMs })
+  // Run Command: the pushed view's history (newest first) and the live
+  // capture child. opts.spawn injects a fake in tests. [D]
+  var runStore = jsonStore.createStore({ path: paths.db + "/" + Schema.documents.runHistory.file, migrations: Schema.documents.runHistory.migrations, now: nowMs })
+  var spawnFn = opts.spawn || childProcess.spawn
+  var runChild = null
   var calculatorData = calcData.createData({ cacheDir: paths.cache, ratesEnabled: config.currencyRates })
   // Todoist v1 client. opts.todoist injects a stub in tests; otherwise the
   // token reads live (env first, config.json second) so edits apply. [D]
@@ -101,7 +107,7 @@ function createBackend(opts) {
     // it like calculatorRevision and rebuild the list when it moves. [D]
     get todoistRevision() { return todoist ? todoist.revision : 0 },
     get bibleRevision() { return bible ? bible.revision : 0 },
-    get ready() { return directoriesReady && settingsStore.loaded && frecencyStore.loaded && calculatorStore.loaded },
+    get ready() { return directoriesReady && settingsStore.loaded && frecencyStore.loaded && calculatorStore.loaded && runStore.loaded },
     get storeRevision() { return storeRevision },
     get candidatesRevision() { return candidatesRevision },
     // Bumped when exchange rates or zone offsets arrive (the open
@@ -480,6 +486,138 @@ function createBackend(opts) {
     if (action !== "open" && action !== "save-new") throw new Error("Unknown action " + action)
     return quickCaptureSave(query, action === "save-new")
   }
+
+  // --------------------------------------------------------- run command
+  function runEntryById(key) {
+    var entries = (runStore.loaded && runStore.doc.entries) || []
+    for (var i = 0; i < entries.length; i++) if (String(entries[i].id) === key) return entries[i]
+    return null
+  }
+
+  // The command a row means: the typed bar for the live row, the stored
+  // entry for a history row. Validated once, here, at the edge. [D]
+  function runCommandFor(id, query) {
+    if (id === RootSearch.RUN_COMMAND_ID) {
+      var cmd = String(query || "").trim()
+      if (!cmd) throw new Error("Type a command first")
+      if (cmd.indexOf("\u0000") >= 0) throw new Error("Commands cannot contain a NUL character")
+      if (cmd.length > 4096) throw new Error("Keep the command under 4,097 characters")
+      return cmd
+    }
+    var entry = runEntryById(String(id).slice("run-command:".length))
+    var stored = entry ? String(entry.command || "").trim() : ""
+    if (!stored) throw new Error("That command is no longer in history")
+    return stored
+  }
+
+  function rememberRun(cmd) {
+    if (!runStore.loaded) return
+    var at = nowMs()
+    runStore.update(function(doc) {
+      // Exact-command dedup moves the rerun to the front; cap 50. [D]
+      var list = (Array.isArray(doc.entries) ? doc.entries : []).filter(function(e) { return !e || String(e.command) !== cmd })
+      list.unshift({ id: "rc" + at.toString(36) + "-" + Math.random().toString(36).slice(2, 7), command: cmd, at: at })
+      doc.entries = list.slice(0, 50)
+      return doc
+    })
+  }
+
+  // ↵ opens a real terminal window: a direct powershell.exe spawn with
+  // -NoExit keeps the window after the command finishes. Windows 11's
+  // default-terminal delegation hosts that console in Windows Terminal
+  // when it is the default; wt.exe is deliberately not spawned directly
+  // because wt re-parses its own argv and mangles quoted commands. [D]
+  function startTerminal(cmd) {
+    var child
+    try {
+      child = spawnFn("powershell.exe", ["-NoLogo", "-NoExit", "-Command", cmd],
+        { cwd: paths.home, detached: true, stdio: "ignore", windowsHide: false })
+    } catch (e) {
+      throw new Error("Could not open a terminal: " + (e && e.message || e))
+    }
+    if (child && typeof child.on === "function") {
+      // Spawn failures land here (async): log them and say so. [D]
+      child.on("error", function(err) {
+        log("error", "run-command", "terminal spawn failed: " + (err && err.message || err))
+        if (host.hud) host.hud("Could not open a terminal")
+      })
+    }
+    if (child && typeof child.unref === "function") child.unref()
+  }
+
+  // Ctrl+↵ runs the command here: stdout/stderr stream to the view as
+  // run-command.* notifications and the exit code lands in the status
+  // line. The trailing `exit $LASTEXITCODE` turns PowerShell's process
+  // code into the native command's code; an unset $LASTEXITCODE converts
+  // to 0, so cmdlet-only commands still exit clean. A new run replaces a
+  // live one (the old child is killed; its late exit event is dropped by
+  // the guard below). [D]
+  function startRunCapture(cmd) {
+    if (runChild) {
+      var old = runChild
+      runChild = null
+      try { old.kill() } catch (e) {}
+    }
+    var child
+    try {
+      child = spawnFn("powershell.exe", ["-NoLogo", "-NonInteractive", "-Command", cmd + "\nexit $LASTEXITCODE"],
+        { cwd: paths.home, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
+    } catch (e) {
+      throw new Error("Could not start the command: " + (e && e.message || e))
+    }
+    runChild = child
+    var buf = ""
+    var capped = false
+    var CAP = 512 * 1024
+    function pump(stream) {
+      if (!stream || typeof stream.on !== "function") return
+      stream.on("data", function(chunk) {
+        if (capped || runChild !== child) return
+        var text = String(chunk)
+        if (buf.length + text.length > CAP) {
+          text = text.slice(0, Math.max(0, CAP - buf.length))
+          capped = true
+        }
+        buf += text
+        if (text) emit("run-command.output", { text: text })
+        if (capped) emit("run-command.output", { text: "\n… output truncated at 512 KB" })
+      })
+    }
+    pump(child.stdout)
+    pump(child.stderr)
+    child.on("error", function(err) {
+      if (runChild !== child) return
+      runChild = null
+      log("error", "run-command", "spawn failed: " + (err && err.message || err))
+      emit("run-command.exited", { code: -1 })
+      if (host.hud) host.hud("Could not run the command")
+    })
+    child.on("close", function(code) {
+      if (runChild !== child) return
+      runChild = null
+      emit("run-command.exited", { code: Number(code) })
+    })
+    emit("run-command.started", {})
+    return child
+  }
+
+  function runCommandAction(id, action, query) {
+    if (action === "copy-command") {
+      var text = runCommandFor(id, query)
+      if (host.copy) host.copy(text)
+      return { close: true, hud: "Copied to Clipboard" }
+    }
+    if (action !== "open" && action !== "capture") throw new Error("Unknown action " + action)
+    var cmd = runCommandFor(id, query)
+    rememberRun(cmd)
+    // Frecency without root search history: a command must not land in the
+    // Up-recall list, where a root ↵ would only search for it. [D]
+    if (candidatesById["builtin:run-command"]) recordVisit("builtin:run-command", "")
+    if (action === "capture") { startRunCapture(cmd); return {} }
+    startTerminal(cmd)
+    return { close: true, hud: "Running in terminal" }
+  }
+
   function applySetting(id, action) {
     if (action !== "open") throw new Error("Unknown action " + action)
     var def = SettingsView.find(id)
@@ -953,6 +1091,8 @@ function createBackend(opts) {
             try { sections = [{ id: "quick-capture", title: "", rows: [toRow(quickCaptureRow(query, false))] }]
             } catch (e) { sections = [] }
           }
+        } else if (view && view.kind === "run-command") {
+          sections = RootSearch.runCommandSections((runStore.loaded && runStore.doc.entries) || [], query, ctx.nowMs)
         } else if (view && view.kind === "setting-edit") sections = []
         else {
           ctx.filter = String(data && data.filter || "all")
@@ -1043,6 +1183,7 @@ function createBackend(opts) {
           return RootSearch.actionsFor({ kind: "web-search", title: wfb.title })
         }
         if (rowId === RootSearch.QUICK_SAVE_ID || rowId.indexOf("quick-capture:") === 0) return RootSearch.actionsFor({ kind: "quick-capture" })
+        if (rowId.indexOf("run-command:") === 0) return RootSearch.actionsFor({ kind: "run-command" })
         if (rowId === RootSearch.TODO_ADD_ID) return RootSearch.actionsFor({ kind: "todoist-add" })
         if (rowId.indexOf("todoist:") === 0) return RootSearch.actionsFor({ kind: "todoist-task" })
         if (rowId === RootSearch.CALCULATOR_ID) return RootSearch.actionsFor({ kind: "calculator" })
@@ -1120,6 +1261,14 @@ function createBackend(opts) {
             return RootSearch.aboutFor(qcand, nowMs())
           } catch (e) { return [] }
         }
+        if (rowId === RootSearch.RUN_COMMAND_ID) {
+          var liveRun = RootSearch.runCommandSections([], String(data.query || ""), nowMs())
+          return liveRun.length ? RootSearch.aboutFor(liveRun[0].rows[0].candidate, nowMs()) : []
+        }
+        if (rowId.indexOf("run-command:") === 0) {
+          var runEntry = runEntryById(rowId.slice("run-command:".length))
+          return runEntry ? RootSearch.aboutFor(RootSearch.runHistoryCandidate(runEntry, nowMs()), nowMs()) : []
+        }
         if (rowId === RootSearch.TODO_ADD_ID) {
           try { return RootSearch.aboutFor(RootSearch.todoistAddCandidate(Todoist.previewTitle(String(data.query || ""))), nowMs()) }
           catch (e) { return [] }
@@ -1194,6 +1343,11 @@ function createBackend(opts) {
         if (data && String(data.id).indexOf("web-search:") === 0) {
           return webSearchAction(String(data.id), String(data.action || "open"), String(data.query || ""))
         }
+        // Run Command rows: the live row takes the typed bar, a history
+        // row its stored command. [D]
+        if (data && String(data.id).indexOf("run-command:") === 0) {
+          return runCommandAction(String(data.id), String(data.action || "open"), String(data.query || ""))
+        }
         // Todoist rows resolve against the service cache (async network,
         // sync RPC — the AgentLauncher {pending:true} pattern). [D]
         if (data && (data.id === RootSearch.TODO_ADD_ID || String(data.id || "").indexOf("todoist:") === 0)) {
@@ -1237,6 +1391,19 @@ function createBackend(opts) {
       correctionClear: function(data) { return bible.clearCorrection(String(data && data.version || ""), String(data && data.key || "")) },
       gatewayUrl: function(data) { return bible.bibleGatewayUrl(String(data && data.reference || ""), String(data && data.version || "")) },
       info: function() { return bible.info() }
+    })
+
+    // Run Command: cancel the live capture (Esc, or leaving the view). The
+    // late exit event from the killed child is dropped by the guard in
+    // startRunCapture. [D]
+    Rpc.register(registry, "runCommand", {
+      cancel: function() {
+        if (!runChild) return { running: false }
+        var child = runChild
+        runChild = null
+        try { child.kill() } catch (e) {}
+        return { running: true }
+      }
     })
 
     // Names from Raycast's calculator namespace (ref 02 §2).
@@ -1320,9 +1487,11 @@ function createBackend(opts) {
     settingsStore.on("changed", function() { storeRevision++ })
     frecencyStore.on("changed", function() { storeRevision++ })
     calculatorStore.on("changed", function() { storeRevision++ })
+    runStore.on("changed", function() { storeRevision++ })
     settingsStore.on("message", function(level, text, meta) { log(level, "store", text, meta) })
     frecencyStore.on("message", function(level, text, meta) { log(level, "store", text, meta) })
     calculatorStore.on("message", function(level, text, meta) { log(level, "store", text, meta) })
+    runStore.on("message", function(level, text, meta) { log(level, "store", text, meta) })
     calculatorData.on("message", function(level, text, meta) { log(level, "calculator", text, meta) })
     todoist.on("message", function(level, text, meta) { log(level, "todoist", text, meta) })
 
@@ -1338,6 +1507,7 @@ function createBackend(opts) {
     settingsStore.start()
     frecencyStore.start()
     calculatorStore.start()
+    runStore.start()
     calculatorData.start()
     // The file index loads its cache synchronously and re-walks when stale;
     // either way the window rebuilds when it lands.
@@ -1381,6 +1551,7 @@ function createBackend(opts) {
     settingsStore.dispose()
     frecencyStore.dispose()
     calculatorStore.dispose()
+    runStore.dispose()
     if (bible) bible.dispose()
     if (configWatcher) { try { configWatcher.close() } catch (e) {} }
   }

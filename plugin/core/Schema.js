@@ -75,6 +75,20 @@ var bibleMigrations = [
   }
 ]
 
+// Run Command history (the pushed view's earlier commands), newest first.
+// Only the Electron backend opens this document; the QML side skips the
+// builtin entirely. [D]
+var runHistoryMigrations = [
+  {
+    version: 1,
+    name: "run-history",
+    up: function(doc) {
+      doc.entries = []        // newest first: {id, command, at}
+      return doc
+    }
+  }
+]
+
 var SEARCH_HISTORY_LIMIT = 20
 
 function pushSearchHistory(history, query) {
@@ -90,7 +104,8 @@ var documents = {
   settings: { file: "settings.json", migrations: settingsMigrations },
   frecency: { file: "frecency.json", migrations: frecencyMigrations },
   calculator: { file: "calculator.json", migrations: calculatorMigrations },
-  bible: { file: "bible.json", migrations: bibleMigrations }
+  bible: { file: "bible.json", migrations: bibleMigrations },
+  runHistory: { file: "run-history.json", migrations: runHistoryMigrations }
 }
 
 var configDefaults = {
@@ -180,6 +195,7 @@ if (typeof module !== "undefined") {
     frecencyMigrations: frecencyMigrations,
     calculatorMigrations: calculatorMigrations,
     bibleMigrations: bibleMigrations,
+    runHistoryMigrations: runHistoryMigrations,
     pushSearchHistory: pushSearchHistory,
     SEARCH_HISTORY_LIMIT: SEARCH_HISTORY_LIMIT,
     documents: documents,

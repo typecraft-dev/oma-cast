@@ -132,6 +132,9 @@ var W = {
   argValues: {},
   argFocus: -1,
   argsForId: "",
+  // The Run Command capture pane: null, or {text, running, code} while a
+  // Ctrl+↵ run is streaming (the backend emits run-command.* updates). [D]
+  runCapture: null,
   shown: false
 }
 var general = Object.assign({}, DEFAULT_GENERAL)
@@ -155,7 +158,7 @@ var el = {}
 ;["window", "card", "header", "lead", "lead-glyph", "query", "caret", "pills", "filterbutton",
   "filter-title", "filter-caret", "versionbutton", "version-title", "version-caret",
   "header-hair", "loader", "body", "list", "todoform", "captureform", "captureinput",
-  "capturemeta", "capturehint", "capturecount", "bible", "bible-list", "bible-detail", "bible-text", "bible-ref",
+  "capturemeta", "capturehint", "capturecount", "runcapture", "runoutput", "runmeta", "runhint", "runstatus", "bible", "bible-list", "bible-detail", "bible-text", "bible-ref",
   "bible-copyright", "bible-badge", "bibleedit", "bibleeditinput", "bibleedithint", "empty", "empty-glyph",
   "empty-title", "empty-hint", "footer", "footer-left", "toast-icon", "toast-text", "toast-hint",
   "footer-right", "primary-title", "primary-hint", "footer-divider", "actions-title", "actions-hint",
@@ -280,6 +283,7 @@ function placeholderText() {
   if (v.kind === "windows-settings") return "Search settings pages…"
   if (v.kind === "web-search") return v.title + "…"
   if (v.kind === "quick-capture") return "Type a note…"
+  if (v.kind === "run-command") return "Type a command…"
   if (v.kind === "bible") return "Reference or words, e.g. rom 10.9…"
   if (v.kind === "bible-import") return "Path to a Bible XML file…"
   if (v.kind === "bible-edit") return "Corrected verse text…"

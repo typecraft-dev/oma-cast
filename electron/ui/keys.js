@@ -16,10 +16,19 @@ function closePopups() {
 }
 
 function popToRoot() {
+  cancelRunCapture()
   W.stack = [{ kind: "root", title: "oma-cast", query: "" }]
   W.query = ""
   W.rootFilter = "all"
   rebuild(true)
+}
+
+// Leaving the run view (Esc, pop-to-root, the hide timeout) kills a live
+// capture; the backend drops the killed child's late exit event. [D]
+function cancelRunCapture() {
+  if (!W.runCapture) return
+  W.runCapture = null
+  try { backend.callSync("runCommand.cancel", null) } catch (e) {}
 }
 
 function push(next) {
@@ -32,6 +41,7 @@ function push(next) {
 
 function pop() {
   if (atRoot()) return
+  cancelRunCapture()
   var next = W.stack.slice(0, -1)
   var top = next[next.length - 1]
   W.stack = next
@@ -116,6 +126,9 @@ function flushRebuild() {
 }
 function setQuery(next) {
   if (W.query === next) return
+  // Typing in the run view dismisses a finished capture; a live one keeps
+  // streaming until it exits, Esc, or a new run replaces it. [D]
+  if (W.runCapture && !W.runCapture.running) W.runCapture = null
   W.query = next
   W.historyIndex = -1
   try { renderHeader() } catch (e) {}
@@ -611,6 +624,9 @@ function handleKey(e) {
     if (ctrl && !shift && kl === "p") { toggleDropdown(); return true }
     if (ctrl && !shift && kl === "t") { toggleToastPanel(); return true }
     if (view().kind === "web-search" && enter && !ctrl && !alt && !String(W.query || "").trim()) { showToast("failure", "Type a query first"); return true }
+    // ↵ with nothing to run (empty bar, no history) says so instead of
+    // silently doing nothing on a missing selection. [D]
+    if (view().kind === "run-command" && enter && !W.selectedRow) { showToast("failure", "Type a command first"); return true }
     if (view().kind === "todoist-add") return handleAddFormKey(e, enter, ctrl, alt, shift)
     // Bible Search: Ctrl+O opens the verse at BibleGateway, Ctrl+E opens
     // the correction editor. Both reuse the IDs advertised in the panel. [D]
@@ -771,6 +787,21 @@ backend.onNotification(function(method, data) {
   if (method === "todoist.tasksChanged" && W.shown && !W.actionPanelOpen && !W.alert) rebuild(false)
   if ((method === "todoist.taskAdded" || method === "todoist.taskCompleted" || method === "todoist.taskDeleted") && W.shown) showToast("success", data.message)
   if (method === "todoist.error" && W.shown) showToast("failure", data.message)
+  // Run Command capture: the pane opens on start, streams chunks, and
+  // settles on the exit code. [D]
+  if (method === "run-command.started") {
+    W.runCapture = { text: "", running: true, code: null }
+    if (view().kind === "run-command") renderList()
+  }
+  if (method === "run-command.output" && W.runCapture) {
+    W.runCapture.text += String(data && data.text || "")
+    if (view().kind === "run-command") renderList()
+  }
+  if (method === "run-command.exited" && W.runCapture) {
+    W.runCapture.running = false
+    W.runCapture.code = Number(data && data.code)
+    if (view().kind === "run-command") renderList()
+  }
   // A submitted add form pops back to the root like Update Task dismisses
   // the editor; errors stay in the form for a retry. [D]
   if (method === "todoist.taskAdded" && view().kind === "todoist-add") { W.addSubmitting = false; pop(); renderAll() }

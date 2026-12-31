@@ -34,6 +34,12 @@
           <textarea id="captureinput" rows="8" placeholder="Type a note…"></textarea>
           <div id="capturemeta"><span id="capturehint">Enter newline · Ctrl+↵ save</span><span id="capturecount"></span></div>
         </div>
+        <!-- Run Command capture: streamed stdout/stderr plus the exit
+             status, shown in place of the list while a run is on screen. [D] -->
+        <div id="runcapture" style="display:none">
+          <pre id="runoutput"></pre>
+          <div id="runmeta"><span id="runhint">Esc cancel</span><span id="runstatus">Running…</span></div>
+        </div>
         <!-- Two-pane Bible Search: matched references left, verse text right.
              The layout and typography follow the Raycast screenshot. [D] -->
         <div id="bible" style="display:none">
